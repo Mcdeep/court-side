@@ -188,6 +188,8 @@ export default defineSchema({
     points: v.number(),
     wins: v.number(),
     losses: v.number(),
+    // Optional: rows written before draws were tracked have no count.
+    draws: v.optional(v.number()),
   })
     .index("by_tournament", ["tournamentId"])
     .index("by_tournament_points", ["tournamentId", "points"])
