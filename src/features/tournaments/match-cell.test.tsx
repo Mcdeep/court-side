@@ -214,3 +214,12 @@ test.each(["first_to", "time_based"] as const)("%s finals don't show the prompt"
   tapScore(10, 1);
   expect(prompt()).toBeNull();
 });
+
+test("shared-total finals explain how to enter a deciding-point result", () => {
+  renderShared(finalMatch);
+  expect(
+    screen.getByText(
+      /For a final that ended 11–10, tap 10, then choose who won the deciding point\./,
+    ),
+  ).toBeTruthy();
+});

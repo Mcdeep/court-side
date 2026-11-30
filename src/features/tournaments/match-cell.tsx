@@ -132,7 +132,7 @@ export function MatchCell({
               {match.finalMatchIndex !== undefined && (
                 <p className="text-sm text-ink-mute">
                   {sharedFinal && Number.isInteger(tiedScore)
-                    ? "Finals require a winner. If it's tied, choose who won the deciding point."
+                    ? `Finals require a winner. For a final that ended ${tiedScore + 1}–${tiedScore}, tap ${tiedScore}, then choose who won the deciding point.`
                     : "Finals require a winner, so tied scores are not accepted."}{" "}
                   Final points do not change group standings.
                 </p>
