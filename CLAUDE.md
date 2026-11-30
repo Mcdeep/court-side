@@ -38,16 +38,16 @@ Netlify auto-deploys prod (`npx convex deploy` + site build) on every push
 to `main`. Push a branch and open a PR instead; merge to main only when
 it's ready to ship.
 
-Real GitHub branch protection isn't available (private repo, free plan
-needs GitHub Pro to enable it), so this is enforced locally, best-effort:
-a `pre-push` hook in `.githooks/` blocks direct pushes to `main`. Enable it
-once per clone:
+This repo is public. A GitHub ruleset on `main` requires changes to go
+through a PR and blocks force-pushes and branch deletion. As an extra local
+check, a `pre-push` hook in `.githooks/` blocks direct pushes to `main`.
+Enable it once per clone:
 
 ```
 git config core.hooksPath .githooks
 ```
 
-Deliberate bypass: `git push --no-verify`.
+`git push --no-verify` skips the local hook, not the GitHub ruleset.
 
 ## Change log
 
