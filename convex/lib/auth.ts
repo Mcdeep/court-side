@@ -1,5 +1,6 @@
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import type { Id } from "../_generated/dataModel";
+import type { UserIdentity } from "convex/server";
+import type { Doc, Id } from "../_generated/dataModel";
 
 export async function getUser(ctx: QueryCtx | MutationCtx) {
   const identity = await ctx.auth.getUserIdentity();
@@ -24,6 +25,39 @@ export async function requireSuperAdmin(ctx: QueryCtx | MutationCtx) {
   return user;
 }
 
+// Clerk's default session token (used when its `aud` claim is "convex")
+// encodes org membership as a compact `o: { id, slg, rol }` claim rather
+// than flat `org_id`/`org_role` fields used by custom JWT templates.
+function orgClaims(identity: UserIdentity) {
+  const compactOrg = identity.o as { id?: string; rol?: string } | undefined;
+  return {
+    clerkOrgId: (identity.org_id as string | undefined) ?? compactOrg?.id,
+    role: (identity.org_role as string | undefined) ?? compactOrg?.rol,
+  };
+}
+
+// Non-throwing check for queries that stay public but hide private fields:
+// a throw while Clerk is still loading would break the page.
+export async function isOrgMember(
+  ctx: QueryCtx | MutationCtx,
+  organizationId: Id<"organizations">,
+) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return false;
+  const user = await getUser(ctx);
+  if (!user) return false;
+  if (user.isSuperAdmin) return true;
+  const { clerkOrgId } = orgClaims(identity);
+  if (!clerkOrgId) return false;
+  const org = await ctx.db.get(organizationId);
+  return org?.clerkOrgId === clerkOrgId;
+}
+
+// The fields of a user that any viewer of a tournament may see.
+export function publicUser(user: Doc<"users"> | null) {
+  return user && { _id: user._id, name: user.name };
+}
+
 export async function requireOrgMember(
   ctx: QueryCtx | MutationCtx,
   organizationId: Id<"organizations">,
@@ -37,16 +71,11 @@ export async function requireOrgMember(
   const org = await ctx.db.get(organizationId);
   if (!org) throw new Error("Organisation not found");
 
-  // Clerk's default session token (used when its `aud` claim is "convex")
-  // encodes org membership as a compact `o: { id, slg, rol }` claim rather
-  // than flat `org_id`/`org_role` fields used by custom JWT templates.
-  const compactOrg = (identity as any).o as { id?: string; rol?: string } | undefined;
-  const clerkOrgId = ((identity as any).org_id as string | undefined) ?? compactOrg?.id;
+  const { clerkOrgId, role } = orgClaims(identity);
   if (!clerkOrgId || clerkOrgId !== org.clerkOrgId) {
     throw new Error("Not a member of this organisation");
   }
 
-  const role = ((identity as any).org_role as string | undefined) ?? compactOrg?.rol;
   return { user, role: role === "org:admin" ? ("admin" as const) : ("member" as const) };
 }
 

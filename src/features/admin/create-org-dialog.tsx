@@ -30,7 +30,7 @@ export function CreateOrgDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const adminCreateOrg = useAction(api.clerkActions.adminCreateOrg);
-  const users = useQuery(api.users.list);
+  const users = useQuery(api.users.list, {});
 
   const q = adminSearch.toLowerCase();
   const filteredUsers = (users ?? [])

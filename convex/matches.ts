@@ -1,7 +1,7 @@
 import { assertGroupResultsEditable } from "./lib/doubleAmericano";
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { requireOrgAdmin } from "./lib/auth";
+import { publicUser, requireOrgAdmin } from "./lib/auth";
 import type { Id } from "./_generated/dataModel";
 
 export const listByRound = query({
@@ -29,7 +29,7 @@ export const listByRound = query({
         const resolveParticipant = async (p: typeof pA1) => {
           if (!p) return null;
           const user = p.userId ? await ctx.db.get(p.userId) : null;
-          return { ...p, user };
+          return { ...p, user: publicUser(user) };
         };
 
         return {

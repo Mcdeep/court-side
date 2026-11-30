@@ -2,7 +2,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
-import { requireOrgAdmin } from "./lib/auth";
+import { isOrgMember, requireOrgAdmin } from "./lib/auth";
 import { doubleFinalsComplete } from "./lib/doubleAmericano";
 import { getTournamentStandings } from "./lib/tournamentStandings";
 
@@ -90,61 +90,68 @@ export const setSkillRating = mutation({
 export const getRankings = query({
   args: { organizationId: v.id("organizations"), seriesId: v.optional(v.id("series")) },
   handler: async (ctx, args) => {
-    if (args.seriesId) return getSeriesRankings(ctx, args.organizationId, args.seriesId);
-    const members = await ctx.db
-      .query("members")
-      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
-      .take(500);
-
-    const ratings = await ctx.db
-      .query("playerRatings")
-      .withIndex("by_organization_and_points", (q) => q.eq("organizationId", args.organizationId))
-      .take(200);
-    const ratingByUserId = new Map(ratings.map((r) => [r.userId as string, r]));
-    const coveredUserIds = new Set<string>();
-
-    const rosterRows = await Promise.all(
-      members.map(async (m) => {
-        if (m.userId) {
-          coveredUserIds.add(m.userId as string);
-          const rating = ratingByUserId.get(m.userId as string);
-          const user = await ctx.db.get(m.userId);
-          return {
-            _id: m._id as string,
-            name: user?.name ?? m.name,
-            email: user?.email ?? "",
-            totalPoints: rating?.totalPoints ?? m.startingPoints ?? 0,
-            tournamentsPlayed: rating?.tournamentsPlayed ?? 0,
-          };
-        }
-        return {
-          _id: m._id as string,
-          name: m.name,
-          email: "",
-          totalPoints: m.startingPoints ?? 0,
-          tournamentsPlayed: m.tournamentsPlayed ?? 0,
-        };
-      }),
-    );
-
-    const legacyRows = await Promise.all(
-      ratings
-        .filter((r) => !coveredUserIds.has(r.userId as string))
-        .map(async (r) => {
-          const user = await ctx.db.get(r.userId);
-          return {
-            _id: r._id as string,
-            name: user?.name ?? "Unknown",
-            email: user?.email ?? "",
-            totalPoints: r.totalPoints,
-            tournamentsPlayed: r.tournamentsPlayed,
-          };
-        }),
-    );
-
-    return [...rosterRows, ...legacyRows].sort((a, b) => b.totalPoints - a.totalPoints);
+    const rows = args.seriesId
+      ? await getSeriesRankings(ctx, args.organizationId, args.seriesId)
+      : await getOrgRankings(ctx, args.organizationId);
+    if (await isOrgMember(ctx, args.organizationId)) return rows;
+    return rows.map((row) => ({ ...row, email: "" }));
   },
 });
+
+async function getOrgRankings(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const members = await ctx.db
+    .query("members")
+    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+    .take(500);
+
+  const ratings = await ctx.db
+    .query("playerRatings")
+    .withIndex("by_organization_and_points", (q) => q.eq("organizationId", organizationId))
+    .take(200);
+  const ratingByUserId = new Map(ratings.map((r) => [r.userId as string, r]));
+  const coveredUserIds = new Set<string>();
+
+  const rosterRows = await Promise.all(
+    members.map(async (m) => {
+      if (m.userId) {
+        coveredUserIds.add(m.userId as string);
+        const rating = ratingByUserId.get(m.userId as string);
+        const user = await ctx.db.get(m.userId);
+        return {
+          _id: m._id as string,
+          name: user?.name ?? m.name,
+          email: user?.email ?? "",
+          totalPoints: rating?.totalPoints ?? m.startingPoints ?? 0,
+          tournamentsPlayed: rating?.tournamentsPlayed ?? 0,
+        };
+      }
+      return {
+        _id: m._id as string,
+        name: m.name,
+        email: "",
+        totalPoints: m.startingPoints ?? 0,
+        tournamentsPlayed: m.tournamentsPlayed ?? 0,
+      };
+    }),
+  );
+
+  const legacyRows = await Promise.all(
+    ratings
+      .filter((r) => !coveredUserIds.has(r.userId as string))
+      .map(async (r) => {
+        const user = await ctx.db.get(r.userId);
+        return {
+          _id: r._id as string,
+          name: user?.name ?? "Unknown",
+          email: user?.email ?? "",
+          totalPoints: r.totalPoints,
+          tournamentsPlayed: r.tournamentsPlayed,
+        };
+      }),
+  );
+
+  return [...rosterRows, ...legacyRows].sort((a, b) => b.totalPoints - a.totalPoints);
+}
 
 // Rankings for one series, summed from the per-tournament ratingHistory
 // awards of the series' tournaments (not the org-wide running totals, so

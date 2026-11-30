@@ -1,4 +1,4 @@
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import { generateAmericanoRounds } from "./formats/americano";
 import type { Id } from "./_generated/dataModel";
 
@@ -9,7 +9,7 @@ import type { Id } from "./_generated/dataModel";
  * Creates: 1 org, 1 venue, 16 placeholder participants on a draft tournament.
  * Safe to run multiple times — checks for existing slug first.
  */
-export const devOrg = mutation({
+export const devOrg = internalMutation({
   args: {},
   handler: async (ctx) => {
     const existing = await ctx.db
@@ -81,7 +81,7 @@ export const devOrg = mutation({
   },
 });
 
-export const devStartRound = mutation({
+export const devStartRound = internalMutation({
   args: {},
   handler: async (ctx) => {
     const org = await ctx.db
@@ -163,7 +163,7 @@ export const devStartRound = mutation({
 // Dev-only. Wipes rounds/matches/scores/leaderboard for the seeded
 // tournament and puts it back in registration_open so devStartRound can
 // regenerate a fresh round (with a managePin) for local testing.
-export const devReset = mutation({
+export const devReset = internalMutation({
   args: {},
   handler: async (ctx) => {
     const org = await ctx.db

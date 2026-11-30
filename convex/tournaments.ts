@@ -1,6 +1,8 @@
 import { mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { v } from "convex/values";
-import { requireOrgAdmin, requireOrgAdminOrPin } from "./lib/auth";
+import { isOrgMember, requireOrgAdmin, requireOrgAdminOrPin } from "./lib/auth";
 import { internal } from "./_generated/api";
 import {
   DEFAULT_TIEBREAK_ORDER,
@@ -99,14 +101,26 @@ export const create = mutation({
   },
 });
 
+function withoutPin<T extends Doc<"tournaments">>(tournament: T): T {
+  return { ...tournament, managePin: undefined };
+}
+
+// Tournament queries are public, so only members may read the manage PIN.
+async function forViewer<T extends Doc<"tournaments">>(ctx: QueryCtx, tournament: T) {
+  const member = await isOrgMember(ctx, tournament.organizationId);
+  return member ? tournament : withoutPin(tournament);
+}
+
 export const list = query({
   args: { organizationId: v.id("organizations") },
   handler: async (ctx, args) => {
-    return ctx.db
+    const tournaments = await ctx.db
       .query("tournaments")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .order("desc")
       .take(50);
+    const member = await isOrgMember(ctx, args.organizationId);
+    return member ? tournaments : tournaments.map(withoutPin);
   },
 });
 
@@ -135,7 +149,7 @@ export const listMyTournaments = query({
       if (!t) continue;
       const org = await ctx.db.get(t.organizationId);
       tournaments.push({
-        ...t,
+        ...(await forViewer(ctx, t)),
         clubName: org?.name ?? "Unknown",
         orgSlug: org?.slug ?? "",
       });
@@ -154,12 +168,12 @@ export const listByOrgIds = query({
           .withIndex("by_organization", (q) => q.eq("organizationId", orgId))
           .order("desc")
           .take(50);
-        return Promise.all(
-          tournaments.map(async (t) => {
-            const org = await ctx.db.get(t.organizationId);
-            return { ...t, clubName: org?.name ?? "Unknown", orgSlug: org?.slug ?? "" };
-          }),
-        );
+        const [org, member] = await Promise.all([ctx.db.get(orgId), isOrgMember(ctx, orgId)]);
+        return tournaments.map((t) => ({
+          ...(member ? t : withoutPin(t)),
+          clubName: org?.name ?? "Unknown",
+          orgSlug: org?.slug ?? "",
+        }));
       }),
     );
     return all.flat().sort((a, b) => b.startsAt - a.startsAt);
@@ -190,6 +204,7 @@ export const listWithDetails = query({
       .order("desc")
       .take(50);
 
+    const member = await isOrgMember(ctx, args.organizationId);
     return Promise.all(
       tournaments.map(async (t) => {
         const rounds = await ctx.db
@@ -199,7 +214,7 @@ export const listWithDetails = query({
         const totalRounds = rounds.length;
         const completedRounds = rounds.filter((r) => r.state === "completed").length;
         return {
-          ...t,
+          ...(member ? t : withoutPin(t)),
           totalRounds,
           completedRounds,
         };
@@ -212,7 +227,8 @@ export const get = query({
   args: { tournamentId: v.id("tournaments") },
   handler: async (ctx, args) => {
     const tournament = await ctx.db.get(args.tournamentId);
-    return tournament ? withTiebreakLock(ctx, tournament) : null;
+    if (!tournament) return null;
+    return withTiebreakLock(ctx, await forViewer(ctx, tournament));
   },
 });
 

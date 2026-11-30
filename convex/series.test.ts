@@ -340,7 +340,7 @@ describe("series rankings", () => {
   });
 
   test("merges member and linked-user rows", async () => {
-    const { t, organizationId, seriesId, t1, t2, award } = await rankingSetup();
+    const { t, organizer, organizationId, seriesId, t1, t2, award } = await rankingSetup();
     const { userId, memberId } = await t.run(async (ctx) => {
       const userId = await ctx.db.insert("users", {
         clerkUserId: "linked",
@@ -352,7 +352,7 @@ describe("series rankings", () => {
     });
     await award(t1, { memberId }, 4);
     await award(t2, { userId }, 6);
-    const rows = await t.query(api.ratings.getRankings, { organizationId, seriesId });
+    const rows = await organizer.query(api.ratings.getRankings, { organizationId, seriesId });
     expect(rows).toEqual([
       {
         _id: userId,
