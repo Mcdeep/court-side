@@ -1,9 +1,10 @@
 import { assertGroupResultsEditable } from "./lib/doubleAmericano";
 import { mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { requireOrgAdmin, requireOrgAdminOrPin, requireOrgMember } from "./lib/auth";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { getRecordedScore } from "./lib/recordedScore";
 
 const previousScoreValidator = v.object({ scoreA: v.number(), scoreB: v.number() });
@@ -47,6 +48,16 @@ function assertValidScores(
   }
 }
 
+async function assertPlayerInMatch(
+  ctx: QueryCtx,
+  match: Doc<"matches">,
+  participantId: Id<"participants">,
+) {
+  const pairs = await Promise.all([ctx.db.get(match.pairAId), ctx.db.get(match.pairBId)]);
+  const players = pairs.flatMap((pair) => (pair ? [pair.participantAId, pair.participantBId] : []));
+  if (!players.includes(participantId)) throw new Error("Player is not in this match");
+}
+
 export const submit = mutation({
   args: {
     matchId: v.id("matches"),
@@ -64,6 +75,7 @@ export const submit = mutation({
     await requireOrgMember(ctx, tournament.organizationId);
     await assertGroupResultsEditable(ctx, tournament, round);
     assertValidScores(tournament, args.scoreA, args.scoreB, round);
+    await assertPlayerInMatch(ctx, match, args.submittedBy);
 
     if (match.state === "completed") throw new Error("Match already completed");
 

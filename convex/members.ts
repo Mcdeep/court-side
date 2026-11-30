@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { requireOrgAdmin } from "./lib/auth";
+import { isOrgMember, requireOrgAdmin } from "./lib/auth";
 
 const MIN_SKILL_RATING = 1;
 const MAX_SKILL_RATING = 7;
@@ -151,12 +151,13 @@ export const listByOrg = query({
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .take(500);
 
+    const viewerIsMember = await isOrgMember(ctx, args.organizationId);
     const resolved = await Promise.all(
       members.map(async (m) => {
         const user = m.userId ? await ctx.db.get(m.userId) : null;
         return {
           ...m,
-          email: user?.email,
+          email: viewerIsMember ? user?.email : undefined,
         };
       }),
     );

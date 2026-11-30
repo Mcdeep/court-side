@@ -62,6 +62,7 @@ function PlayersPage() {
       )}
       {linkingMember && (
         <LinkMemberModal
+          organizationId={org._id}
           memberId={linkingMember.id}
           memberName={linkingMember.name}
           linkedUserIds={roster
