@@ -32,7 +32,8 @@ function assertValidScores(
   scoreB: number,
   round: Doc<"rounds">,
 ) {
-  if (tournament.americanoVariant === "double" && round.stage === "final") {
+  const isDoubleFinal = tournament.americanoVariant === "double" && round.stage === "final";
+  if (isDoubleFinal) {
     if (![scoreA, scoreB].every((score) => Number.isInteger(score) && score >= 0))
       throw new Error("Final scores must be non-negative whole numbers");
     if (scoreA === scoreB)
@@ -41,8 +42,18 @@ function assertValidScores(
       );
   }
   if (tournament.scoringMode === "shared_total" && tournament.pointsToWin !== undefined) {
-    if (scoreA + scoreB !== tournament.pointsToWin) {
-      throw new Error(`Scores must add up to ${tournament.pointsToWin}`);
+    const { pointsToWin } = tournament;
+    const total = scoreA + scoreB;
+    // A tied final is settled by one extra point, e.g. 10–10 becomes 11–10.
+    const wonByDecidingPoint =
+      isDoubleFinal && total === pointsToWin + 1 && Math.abs(scoreA - scoreB) === 1;
+    if (total !== pointsToWin && !wonByDecidingPoint) {
+      const tiedScore = pointsToWin / 2;
+      throw new Error(
+        isDoubleFinal && Number.isInteger(tiedScore)
+          ? `Scores must add up to ${pointsToWin}, or be ${tiedScore + 1}–${tiedScore} after a deciding point`
+          : `Scores must add up to ${pointsToWin}`,
+      );
     }
   }
 }

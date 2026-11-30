@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "#/../convex/_generated/api";
 import { AppDialog } from "#/components/app-dialog";
@@ -10,6 +10,7 @@ import type { Match, PreviousScore } from "./types";
 import { PreviousScoreForm } from "./previous-score-form";
 import { useAsyncAction } from "#/hooks/use-async-action";
 import { finalPlacementLabel } from "./final-label";
+import { addDecidingPoint, splitDecidingPoint, type Side } from "./deciding-point";
 
 export function MatchCell({
   match,
@@ -25,7 +26,9 @@ export function MatchCell({
   const [editing, setEditing] = useState(false);
   const [a, setA] = useState(match.scoreA ?? 0);
   const [b, setB] = useState(match.scoreB ?? 0);
+  const [decidingWinner, setDecidingWinner] = useState<Side>();
   const [previousScore, setPreviousScore] = useState<PreviousScore>();
+  const deciderLabelId = useId();
   const { working, error, setError, run } = useAsyncAction();
   const saveResult = useMutation(api.scores.saveResult);
   const shared = scoringMode === "shared_total";
@@ -33,14 +36,30 @@ export function MatchCell({
   const entryMax = timeBased ? TIME_BASED_MAX_SCORE : pointsToWin;
   const placementLabel = finalPlacementLabel(match.finalMatchIndex);
 
+  const sharedFinal = shared && match.finalMatchIndex !== undefined;
+  const tiedScore = pointsToWin / 2;
+  const needsDecider = sharedFinal && a === tiedScore && b === tiedScore;
+  const result = addDecidingPoint(a, b, decidingWinner);
+
   function handleChangeA(n: number) {
     setA(n);
     if (shared) setB(pointsToWin - n);
+    if (n !== tiedScore) setDecidingWinner(undefined);
   }
 
   function handleChangeB(n: number) {
     setB(n);
     if (shared) setA(pointsToWin - n);
+    if (n !== tiedScore) setDecidingWinner(undefined);
+  }
+
+  function loadScores(scoreA: number, scoreB: number) {
+    const loaded: ReturnType<typeof splitDecidingPoint> = sharedFinal
+      ? splitDecidingPoint(scoreA, scoreB, pointsToWin)
+      : { scoreA, scoreB };
+    setA(loaded.scoreA);
+    setB(loaded.scoreB);
+    setDecidingWinner(loaded.winner);
   }
 
   const [nameA1, nameA2] = pairNames(match.pairA);
@@ -53,14 +72,13 @@ export function MatchCell({
   function startEditing() {
     setPreviousScore(undefined);
     setError("");
-    setA(match.scoreA ?? 0);
-    setB(match.scoreB ?? 0);
+    loadScores(match.scoreA ?? 0, match.scoreB ?? 0);
     setEditing(true);
   }
 
   async function handleSave() {
     await run(async () => {
-      await saveResult({ matchId: match._id, scoreA: a, scoreB: b, pin, previousScore });
+      await saveResult({ matchId: match._id, ...result, pin, previousScore });
       setEditing(false);
     });
   }
@@ -100,8 +118,7 @@ export function MatchCell({
               match={match}
               onConfirm={(score) => {
                 setPreviousScore(score);
-                setA(score.scoreA);
-                setB(score.scoreB);
+                loadScores(score.scoreA, score.scoreB);
               }}
             />
           ) : (
@@ -114,8 +131,10 @@ export function MatchCell({
               )}
               {match.finalMatchIndex !== undefined && (
                 <p className="text-sm text-ink-mute">
-                  Finals require a winner, so tied scores are not accepted. Final points do not
-                  change group standings.
+                  {sharedFinal && Number.isInteger(tiedScore)
+                    ? `Finals require a winner. For a final that ended ${tiedScore + 1}–${tiedScore}, tap ${tiedScore}, then choose who won the deciding point.`
+                    : "Finals require a winner, so tied scores are not accepted."}{" "}
+                  Final points do not change group standings.
                 </p>
               )}
               {error && (
@@ -137,6 +156,38 @@ export function MatchCell({
                 max={entryMax}
                 highlight={b > a}
               />
+              {needsDecider && (
+                <div role="group" aria-labelledby={deciderLabelId} className="min-w-0 space-y-2">
+                  <p id={deciderLabelId} className="text-sm font-semibold">
+                    {`${a}–${b}: who won the deciding point?`}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant={decidingWinner === "A" ? "primary" : "outline"}
+                      className="flex-1 min-w-0"
+                      aria-pressed={decidingWinner === "A"}
+                      onClick={() => setDecidingWinner("A")}
+                    >
+                      <span className="truncate">{`${nameA1} / ${nameA2}`}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={decidingWinner === "B" ? "primary" : "outline"}
+                      className="flex-1 min-w-0"
+                      aria-pressed={decidingWinner === "B"}
+                      onClick={() => setDecidingWinner("B")}
+                    >
+                      <span className="truncate">{`${nameB1} / ${nameB2}`}</span>
+                    </Button>
+                  </div>
+                  {decidingWinner && (
+                    <p className="text-sm text-ink-mute">
+                      {`Final score: ${result.scoreA}–${result.scoreB}`}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="flex gap-2">
                 <Button
                   variant="ghost"
@@ -152,7 +203,7 @@ export function MatchCell({
                   className="flex-[1.4]"
                   icon="check"
                   onClick={handleSave}
-                  disabled={working}
+                  disabled={working || (needsDecider && !decidingWinner)}
                 >
                   Save
                 </Button>

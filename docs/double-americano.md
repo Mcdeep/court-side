@@ -37,7 +37,7 @@ Finals can be generated only after every group round is completed and every grou
 | 3     | Group 1 #5 + Group 2 #6 | Group 2 #5 + Group 1 #6 | 5th / 6th         |
 | 4     | Group 1 #7 + Group 2 #8 | Group 2 #7 + Group 1 #8 | 7th / 8th         |
 
-The final number is stored independently of its physical court, so placements are unchanged when finals span multiple waves. Finals use the tournament's scoring settings and require a winner. Final scores never contribute to group points, wins, losses, point difference or games played.
+The final number is stored independently of its physical court, so placements are unchanged when finals span multiple waves. Finals use the tournament's scoring settings and require a winner. With shared-total scoring, a tied final is decided by one extra point. For example, a 20-point final tied at 10–10 is recorded as 11–10. Other finals must still add up to the configured total, as must all group matches. Group matches can still be drawn. Final scores never contribute to group points, wins, losses, point difference or games played.
 
 Group results and ranking settings lock while finals exist. Before the tournament is finished, an organiser can reset just the finals and their scores, correct group results, then generate finals again. Group rounds and results are retained. Final scores can be corrected through the existing score editor, including after completion. A full schedule reset also unlocks the ranking order, unless the tournament was already finished or rated.
 
