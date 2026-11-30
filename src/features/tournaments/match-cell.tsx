@@ -157,7 +157,7 @@ export function MatchCell({
                 highlight={b > a}
               />
               {needsDecider && (
-                <div role="group" aria-labelledby={deciderLabelId} className="space-y-2">
+                <div role="group" aria-labelledby={deciderLabelId} className="min-w-0 space-y-2">
                   <p id={deciderLabelId} className="text-sm font-semibold">
                     {`${a}–${b}: who won the deciding point?`}
                   </p>
