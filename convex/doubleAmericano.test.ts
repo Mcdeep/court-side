@@ -474,6 +474,71 @@ test("all final scoring paths reject a draw", async () => {
   await expect(organizer.mutation(api.scores.saveResult, args)).rejects.toThrow(/winner/i);
 });
 
+async function sharedFinal(pointsToWin: number) {
+  const fixture = await completedGroups();
+  const { t, organizer, tournamentId } = fixture;
+  await organizer.action(api.rounds.generate, { tournamentId });
+  await t.run((ctx) =>
+    ctx.db.patch(tournamentId, { scoringMode: "shared_total", pointsToWin, managePin: "1234" }),
+  );
+  const rounds = await t.query(api.rounds.list, { tournamentId });
+  const [match] = await t.query(api.matches.listByRound, { roundId: rounds[7]._id });
+  return { ...fixture, matchId: match._id };
+}
+
+test("shared-total finals can be corrected to and from a deciding point", async () => {
+  const { t, organizer, matchId } = await sharedFinal(20);
+  for (const [scoreA, scoreB] of [
+    [12, 8],
+    [11, 10],
+    [10, 11],
+    [12, 8],
+  ]) {
+    await organizer.mutation(api.scores.saveResult, { matchId, scoreA, scoreB });
+    expect(await t.run((ctx) => ctx.db.get(matchId))).toMatchObject({ scoreA, scoreB });
+  }
+});
+
+test.each([
+  [20, 10, 10, /need a winner/],
+  [20, 12, 9, /add up to 20.*11–10/],
+  [20, 11, 8, /add up to 20.*11–10/],
+  [21, 11, 11, /need a winner/],
+  [21, 12, 10, /^Scores must add up to 21$/],
+])("a %i-point final rejects %i–%i", async (pointsToWin, scoreA, scoreB, error) => {
+  const { organizer, matchId } = await sharedFinal(pointsToWin);
+  const save = organizer.mutation(api.scores.saveResult, { matchId, scoreA, scoreB });
+  await expect(save).rejects.toThrow(error);
+});
+
+test("a 21-point final accepts 11–10 as its normal total", async () => {
+  const { organizer, matchId } = await sharedFinal(21);
+  await organizer.mutation(api.scores.saveResult, { matchId, scoreA: 11, scoreB: 10 });
+});
+
+test("submit, resolve and PIN saves accept a deciding point", async () => {
+  const { t, organizer, participants, matchId } = await sharedFinal(20);
+  const args = { matchId, scoreA: 11, scoreB: 10 };
+  expect(
+    await organizer.mutation(api.scores.submit, { ...args, submittedBy: participants[0] }),
+  ).toEqual({ status: "pending" });
+  await organizer.mutation(api.scores.resolve, args);
+  await t.mutation(api.scores.saveResult, { ...args, pin: "1234" });
+});
+
+test("shared-total group matches allow draws but not a deciding point", async () => {
+  const { t, organizer, tournamentId } = await completedGroups();
+  await t.run((ctx) =>
+    ctx.db.patch(tournamentId, { scoringMode: "shared_total", pointsToWin: 20 }),
+  );
+  const rounds = await t.query(api.rounds.list, { tournamentId });
+  const [{ _id: matchId }] = await t.query(api.matches.listByRound, { roundId: rounds[0]._id });
+  await organizer.mutation(api.scores.saveResult, { matchId, scoreA: 10, scoreB: 10 });
+  await expect(
+    organizer.mutation(api.scores.saveResult, { matchId, scoreA: 11, scoreB: 10 }),
+  ).rejects.toThrow("Scores must add up to 20");
+});
+
 test("final reset is refused after awards even if an administrator reopens the tournament", async () => {
   const { t, organizer, tournamentId } = await completedGroups();
   await organizer.action(api.rounds.generate, { tournamentId });
