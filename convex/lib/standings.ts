@@ -4,7 +4,13 @@ import type { Tiebreak } from "./tiebreaks";
 export type StandingsMatch = { pairA: string[]; pairB: string[]; scoreA: number; scoreB: number };
 
 export function rankStandings<
-  Row extends { participantId: string; points: number; wins: number; losses: number },
+  Row extends {
+    participantId: string;
+    points: number;
+    wins: number;
+    losses: number;
+    draws?: number;
+  },
 >(rows: Row[], matches: StandingsMatch[], order: readonly Tiebreak[] = DEFAULT_TIEBREAK_ORDER) {
   const differences = new Map<string, number>();
   const games = new Map<string, number>();
@@ -22,7 +28,7 @@ export function rankStandings<
   const entries = rows.map((row) => ({
     ...row,
     pointDiff: differences.get(row.participantId) ?? 0,
-    played: games.get(row.participantId) ?? row.wins + row.losses,
+    played: games.get(row.participantId) ?? row.wins + row.losses + (row.draws ?? 0),
   }));
 
   let groups = [entries];

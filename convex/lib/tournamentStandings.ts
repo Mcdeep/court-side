@@ -59,7 +59,12 @@ export async function getTournamentStandings(
   const useTiebreaks = isAmericano && !(await usesLegacyStandings(ctx, tournament));
   let tiebreaksUnavailable = false;
   const matches: StandingsMatch[] = [];
-  const totals = new Map<Id<"participants">, { points: number; wins: number; losses: number }>();
+  // `draws` is only read from stored leaderboard rows, where `played` is
+  // derived from the counts rather than the match list.
+  const totals = new Map<
+    Id<"participants">,
+    { points: number; wins: number; losses: number; draws?: number }
+  >();
 
   if (double)
     for (const participant of participants)
@@ -140,6 +145,7 @@ export async function getTournamentStandings(
     points: stats.points,
     wins: stats.wins,
     losses: stats.losses,
+    draws: stats.draws,
     players: [{ displayName: names.get(participantId) ?? "Unknown" }],
   }));
 
@@ -193,7 +199,7 @@ export async function getTournamentStandings(
         placements.set(id, base + Number(aWins));
     }
   }
-  const result = sorted.map((row) => ({
+  const result = sorted.map(({ draws: _draws, ...row }) => ({
     ...row,
     ...(double ? { groupRank: row.rank, groupTied: row.tied } : {}),
     ...(placements.has(row.participantId)
