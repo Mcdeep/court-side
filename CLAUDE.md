@@ -12,6 +12,8 @@ Convex agent skills for common tasks can be installed by running
 
 <!-- convex-ai-end -->
 
+Before you change backend code in `convex/`, read `Backend Architecture` in `AGENTS.md`.
+
 ## Local development
 
 Two processes, run together (or via `npm run dev:zellij`):

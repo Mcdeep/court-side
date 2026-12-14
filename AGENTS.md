@@ -154,20 +154,42 @@ src/
     ├── join/$tournamentId.tsx  # Public QR self-join
     └── kiosk/$tournamentId.tsx # Public kiosk display (no auth)
 
-convex/                         # Backend — Convex functions
+convex/                         # Backend — Convex functions (tests sit beside their file as *.test.ts)
 ├── schema.ts                   # Source of truth for all table shapes
+├── auth.config.ts              # Clerk JWT issuer
 ├── tournaments.ts
 ├── participants.ts
-├── rounds.ts
+├── teams.ts                    # Fixed pairs (setPairs, setRanks)
+├── rounds.ts                   # Round generation, start/complete, finals reset
 ├── matches.ts
+├── scores.ts                   # Score submit/resolve, saveResult
 ├── leaderboard.ts
+├── awards.ts                   # forTournament — end-of-tournament awards
+├── ratings.ts                  # Skill tiers, rankings, rating history
+├── series.ts                   # Tournament series CRUD
+├── seriesStats.ts              # Series dashboard query
+├── members.ts                  # Org members: add, import, link, merge
 ├── venues.ts
 ├── organizations.ts
 ├── users.ts
-├── scores.ts
 ├── clerkActions.ts             # Clerk org/user management (useAction, not useMutation)
+├── clerkAdmin.ts               # Internal queries/mutations used by clerkActions
+├── seed.ts                     # Internal dev seed data
+├── lib/                        # Plain functions and validators — no registered Convex functions
+│   ├── auth.ts                 # requireUser, requireOrgMember, requireOrgAdmin, ...
+│   ├── roundGeneration.ts      # Generation snapshot + round plans
+│   ├── doubleAmericano.ts      # Double Americano validators and guards
+│   ├── standings.ts            # rankStandings
+│   ├── tournamentStandings.ts  # getTournamentStandings
+│   ├── tiebreaks.ts            # Tiebreak validator, defaults, labels
+│   ├── scoredMatches.ts        # loadScoredMatches
+│   ├── recordedScore.ts        # getRecordedScore
+│   ├── seriesStats.ts          # computeSeriesStats
+│   ├── memberMerge.ts          # planMerge, applyMerge
+│   └── awards/                 # Award engine: model, picks, one file per award family
 └── formats/                    # Round-generation algorithms per format
     ├── americano.ts
+    ├── double_americano.ts
     ├── mexicano.ts
     ├── round_robin.ts
     ├── knockout.ts
@@ -196,6 +218,45 @@ convex/                         # Backend — Convex functions
 - Derive prop types from Convex return types — never redeclare field shapes manually.
 - `convex/schema.ts` is the source of truth — check it before assuming field names.
 - Run `npx convex dev` to push schema + functions in watch mode.
+
+---
+
+## Backend Architecture
+
+Two layers: `convex/*.ts` (guard, load, call, write) and plain functions in `convex/lib` and `convex/formats`.
+
+**SOLID**
+
+- S: one job for each function and file.
+- O: a new format adds one file and one registry entry. Compare `format` only in `convex/formats` and the format traits.
+- L: all formats have the same function shape and pass the same test.
+- I: take only the fields that you use.
+- D: rules take plain data, not `ctx`. Copy `convex/lib/awards`.
+
+**DRY and KISS**
+
+- One source for each rule, validator, limit and constant. Search `convex/lib` first.
+- Code that only looks similar stays separate. No classes, wrappers or generic repositories.
+
+**Size and control flow**
+
+- Source files: 200 lines. Test files: 300. Functions: about 30. Block depth: 2. Split by topic.
+- Guard clauses first: throw, return or `continue`. No `else` after a return. No nested ternaries.
+- No nested loops, including callbacks, unless the algorithm needs combinations. State the reason in one comment.
+- Flatten with a loader, index with a `Map`, or extract a function for one item.
+
+**Safety**
+
+- Authorize on the server. A client ID is not identity. Return named fields, and no private data to unauthorized callers.
+- Functions without a client caller are `internal*` or deleted. Each read has a bound and an index.
+- Generation snapshots contain each document that they read.
+- Keep stored fields and API arguments compatible with open tabs. Use `Record<Union, ...>` for exhaustive cases.
+
+**Changes**
+
+- Record behavior with tests before a refactor. Separate moves from fixes. Test a refused caller.
+
+`npm run lint` enforces the file and depth limits in `convex/` (`max-lines`, `max-depth` in `.oxlintrc.json`). Generated code, `schema.ts` and data files are exempt. Files that were over the limits when the rules were added are listed as exemptions: remove a file from the list when you split it, and do not add new files to the list.
 
 ---
 
@@ -446,7 +507,7 @@ npm run build        # Production build
 - **No purple/violet** in UI — green accent palette only.
 - Each feature file exports one named component. Keep them single-purpose.
 - No `any` outside catch blocks. Let TypeScript infer; use Convex-derived types.
-- No premature abstractions. Three similar lines are better than a wrong abstraction.
+- One source for each rule, validator, limit and constant. Code that only looks similar stays separate.
 - No error handling for scenarios that can't happen. Trust internal guarantees.
 - TSC must pass clean after every change.
 - Commit messages end with `Co-Authored-By:` trailer.
