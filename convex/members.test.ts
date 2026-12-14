@@ -365,4 +365,35 @@ describe("Players history after a merge", () => {
     );
     expect(history.walkIns).toHaveLength(2);
   });
+
+  test("unlink then merge shows linked duplicates under the surviving account", async () => {
+    const { t, organizer, addMember, addTournament, organizationId, playerUserId, otherUserId } =
+      await setup();
+    const keep = await addMember({ name: "Sam Jones", userId: playerUserId });
+    const drop = await addMember({ name: "Sam", userId: otherUserId });
+    // Entries for linked members store the account's userId too (see participants.add).
+    for (const [memberId, userId] of [
+      [keep, playerUserId],
+      [drop, otherUserId],
+    ] as const) {
+      const tournamentId = await addTournament();
+      await t.run((ctx) =>
+        ctx.db.insert("participants", {
+          tournamentId,
+          userId,
+          entryType: "solo",
+          isWalkIn: false,
+          memberId,
+        }),
+      );
+    }
+
+    await organizer.mutation(api.members.unlink, { memberId: drop });
+    await organizer.mutation(api.members.merge, { keepMemberId: keep, dropMemberId: drop });
+
+    const history = await organizer.query(api.participants.listByOrg, { organizationId });
+    expect(history.members).toHaveLength(1);
+    expect(history.members[0]).toMatchObject({ _id: playerUserId, tournamentCount: 2 });
+    expect(history.walkIns).toHaveLength(0);
+  });
 });

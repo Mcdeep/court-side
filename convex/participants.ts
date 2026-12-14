@@ -169,8 +169,10 @@ export const listByOrg = query({
         // Roster-backed entries group by their member (current name, or
         // their account once linked), so merged duplicates show as one
         // player. Older free-text walk-ins still group by the typed name.
+        // The member's current link wins over the userId stored on the
+        // entry, which goes stale after an unlink (same as `list`).
         const rosterMember = p.memberId ? await getRosterMember(p.memberId) : null;
-        const userId = p.userId ?? rosterMember?.userId;
+        const userId = rosterMember?.userId ?? p.userId;
         if (userId) {
           const key = userId as string;
           const entry = memberMap.get(key) ?? { userId, count: 0 };
