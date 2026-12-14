@@ -200,6 +200,18 @@ describe("computeSeriesStats", () => {
     expect(stats(tournaments).mostAttended).toHaveLength(10);
   });
 
+  test("record book lists every tied holder", () => {
+    const games: Game[] = ["a", "b", "c"].map((x): Game => [
+      [`${x}1`, `${x}2`],
+      [`${x}3`, `${x}4`],
+      10,
+      10,
+    ]);
+    const record = stats([t("T1", 1, games)]).records.find((r) => r.id === "highestScore");
+    expect(record?.value).toBe(10);
+    expect(record?.holders).toHaveLength(12);
+  });
+
   test("empty input yields empty stats", () => {
     expect(computeSeriesStats(new Map(), [])).toEqual({
       summary: { events: 0, players: 0, matches: 0 },

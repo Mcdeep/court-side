@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { isDoubleAmericano } from "./lib/doubleAmericano";
 import { loadScoredMatches } from "./lib/scoredMatches";
 import { computeSeriesStats, type SeriesTournament } from "./lib/seriesStats";
-import { getTournamentStandings } from "./lib/tournamentStandings";
+import { getTournamentStandings, hasRatingAwards } from "./lib/tournamentStandings";
 
 // Season review for a series: historical stats over its completed
 // tournaments, for one calendar year (UTC, by startsAt) or all time.
@@ -55,14 +55,17 @@ export const get = query({
     const series = await ctx.db.get(args.seriesId);
     if (!series) return null;
 
-    const tournaments = (
-      await ctx.db
-        .query("tournaments")
-        .withIndex("by_organization_and_seriesId", (q) =>
-          q.eq("organizationId", series.organizationId).eq("seriesId", series._id),
-        )
-        .take(500)
-    ).filter((t) => t.state === "completed");
+    // Completed tournaments, plus archived ones that were played to the end
+    // (ratings awarded) — archiving only hides a finished event.
+    const tournaments: Doc<"tournaments">[] = [];
+    for (const t of await ctx.db
+      .query("tournaments")
+      .withIndex("by_organization_and_seriesId", (q) =>
+        q.eq("organizationId", series.organizationId).eq("seriesId", series._id),
+      )
+      .take(500))
+      if (t.state === "completed" || (t.state === "archived" && (await hasRatingAwards(ctx, t))))
+        tournaments.push(t);
 
     const years = [...new Set(tournaments.map((t) => utcYear(t.startsAt)))].sort((a, b) => b - a);
     const currentYear = new Date().getUTCFullYear();
@@ -70,7 +73,7 @@ export const get = query({
       args.year ?? (years.length === 0 || years.includes(currentYear) ? currentYear : years[0]);
     const inScope = tournaments.filter((t) => year === "all" || utcYear(t.startsAt) === year);
 
-    const identity = playerIdentity(ctx);
+    const identity = await playerIdentity(ctx, series.organizationId);
     const normalised: SeriesTournament[] = [];
     for (const tournament of inScope) normalised.push(await normalise(ctx, tournament, identity));
 
@@ -85,8 +88,19 @@ export const get = query({
 
 // Maps participants to a key that is stable across weeks: the linked user,
 // else the roster member (collapsed into its user once linked), else the
-// walk-in name trimmed and lower-cased.
-function playerIdentity(ctx: QueryCtx) {
+// walk-in name trimmed and lower-cased. A walk-in whose name matches exactly
+// one roster member (trimmed, case ignored) counts as that member, which
+// covers weeks played before they were added to the roster.
+async function playerIdentity(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const memberByName = new Map<string, Doc<"members"> | null>();
+  for (const m of await ctx.db
+    .query("members")
+    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+    .take(2000)) {
+    const name = m.name.trim().toLowerCase();
+    memberByName.set(name, memberByName.has(name) ? null : m);
+  }
+
   const names = new Map<string, string>();
   const users = new Map<Id<"users">, Doc<"users"> | null>();
   const members = new Map<Id<"members">, Doc<"members"> | null>();
@@ -100,7 +114,10 @@ function playerIdentity(ctx: QueryCtx) {
   };
 
   async function keyOf(p: Doc<"participants">): Promise<string | null> {
-    const member = p.memberId ? await getMember(p.memberId) : null;
+    const walkInMember = p.walkInName
+      ? memberByName.get(p.walkInName.trim().toLowerCase())
+      : undefined;
+    const member = p.memberId ? await getMember(p.memberId) : (walkInMember ?? null);
     const userId = p.userId ?? member?.userId;
     let key: string;
     let name: string | undefined;
@@ -126,7 +143,7 @@ function playerIdentity(ctx: QueryCtx) {
 async function normalise(
   ctx: QueryCtx,
   tournament: Doc<"tournaments">,
-  identity: ReturnType<typeof playerIdentity>,
+  identity: Awaited<ReturnType<typeof playerIdentity>>,
 ): Promise<SeriesTournament> {
   const participants = await ctx.db
     .query("participants")
@@ -159,7 +176,8 @@ async function normalise(
   return {
     name: tournament.name,
     startsAt: tournament.startsAt,
-    attendees: [...new Set(keys.values())],
+    // Attended = played at least one scored match (registered no-shows don't count).
+    attendees: [...new Set(matches.flatMap((m) => [...m.teamA, ...m.teamB]))],
     matches,
     placements,
   };

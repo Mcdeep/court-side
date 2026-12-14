@@ -48,7 +48,6 @@ export type SeriesStats = {
 
 export const LEADERBOARD_SIZE = 10;
 export const MIN_WIN_RATE_MATCHES = 10;
-const MAX_RECORD_HOLDERS = 5;
 
 type Career = {
   key: string;
@@ -192,10 +191,7 @@ function holdersOf<T>(
   if (best <= 0) return null;
   return {
     value: best,
-    holders: candidates
-      .filter((c) => c.value === best)
-      .slice(0, MAX_RECORD_HOLDERS)
-      .map((c) => toHolder(c.item)),
+    holders: candidates.filter((c) => c.value === best).map((c) => toHolder(c.item)),
   };
 }
 

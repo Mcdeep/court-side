@@ -13,7 +13,12 @@ type Base = {
   venueId: Id<"venues">;
   seriesId: Id<"series">;
 };
-type Player = { userId?: Id<"users">; memberId?: Id<"members">; walkInName?: string };
+type Player = {
+  userId?: Id<"users">;
+  memberId?: Id<"members">;
+  walkInName?: string;
+  group?: 1 | 2;
+};
 // Indices into the players array, then the score (omitted = unscored).
 type Game = [number, number, number, number, number?, number?];
 
@@ -47,7 +52,11 @@ async function seedTournament(
     startsAt: number;
     players: Player[];
     games: Game[];
-    state?: "completed" | "in_progress";
+    state?: "completed" | "in_progress" | "archived";
+    double?: boolean;
+    // Double Americano finals, in finalMatchIndex order.
+    finals?: Game[];
+    awardedRatingTiers?: number[];
   },
 ) {
   const tournamentId = await ctx.db.insert("tournaments", {
@@ -57,6 +66,8 @@ async function seedTournament(
     name: opts.name,
     format: "americano",
     state: opts.state ?? "completed",
+    ...(opts.double ? { americanoVariant: "double" as const } : {}),
+    ...(opts.awardedRatingTiers ? { awardedRatingTiers: opts.awardedRatingTiers } : {}),
     startsAt: opts.startsAt,
     endsAt: opts.startsAt + 1000,
   });
@@ -108,6 +119,36 @@ async function seedTournament(
         row.losses += Number(mine < theirs);
         totals.set(participantIds[i], row);
       }
+  }
+  if (opts.finals) {
+    const finalRoundId = await ctx.db.insert("rounds", {
+      tournamentId,
+      roundNumber: 2,
+      stage: "final",
+      state: "completed",
+    });
+    for (const [i, [a1, a2, b1, b2, scoreA, scoreB]] of opts.finals.entries()) {
+      const pairAId = await ctx.db.insert("pairs", {
+        tournamentId,
+        participantAId: participantIds[a1],
+        participantBId: participantIds[a2],
+      });
+      const pairBId = await ctx.db.insert("pairs", {
+        tournamentId,
+        participantAId: participantIds[b1],
+        participantBId: participantIds[b2],
+      });
+      await ctx.db.insert("matches", {
+        roundId: finalRoundId,
+        courtNumber: i + 1,
+        finalMatchIndex: i,
+        pairAId,
+        pairBId,
+        state: "completed",
+        scoreA,
+        scoreB,
+      });
+    }
   }
   for (const [participantId, row] of totals)
     await ctx.db.insert("leaderboard", { tournamentId, participantId, ...row });
@@ -261,6 +302,131 @@ describe("seriesStats.get", () => {
     });
     const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: 2026 });
     expect(result!.stats.hallOfFame[0]).toMatchObject({ name: "A", rank: 1, titles: 1 });
+  });
+
+  test("a registered player who played no scored match does not count as attending", async () => {
+    const { t, base } = await setup();
+    await t.run(async (ctx) => {
+      await seedTournament(ctx, base, {
+        name: "W1",
+        startsAt: year(2026),
+        players: walkIns("A", "B", "C", "D", "NoShow"),
+        games: [[0, 1, 2, 3, 10, 5]],
+      });
+    });
+    const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: 2026 });
+    expect(result!.stats.summary.players).toBe(4);
+    expect(result!.stats.mostAttended.map((r) => r.name)).not.toContain("NoShow");
+  });
+
+  test("archived tournaments count once ratings were awarded", async () => {
+    const { t, base } = await setup();
+    await t.run(async (ctx) => {
+      await seedTournament(ctx, base, {
+        name: "Awarded",
+        startsAt: year(2026),
+        players: walkIns("A", "B", "C", "D"),
+        games: [[0, 1, 2, 3, 10, 5]],
+        state: "archived",
+        awardedRatingTiers: [10, 5],
+      });
+      await seedTournament(ctx, base, {
+        name: "Abandoned",
+        startsAt: year(2025),
+        players: walkIns("A", "B", "C", "D"),
+        games: [[0, 1, 2, 3, 10, 5]],
+        state: "archived",
+      });
+    });
+    const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: "all" });
+    expect(result!.years).toEqual([2026]);
+    expect(result!.stats.summary.events).toBe(1);
+  });
+
+  test("merges a walk-in into the roster member with the same name", async () => {
+    const { t, base } = await setup();
+    await t.run(async (ctx) => {
+      const memberId = await ctx.db.insert("members", {
+        organizationId: base.organizationId,
+        name: "Lloyd",
+      });
+      await seedTournament(ctx, base, {
+        name: "W1",
+        startsAt: year(2026),
+        players: walkIns(" lloyd", "B", "C", "D"),
+        games: [[0, 1, 2, 3, 10, 5]],
+      });
+      await seedTournament(ctx, base, {
+        name: "W2",
+        startsAt: year(2026) + 1,
+        players: [{ memberId }, ...walkIns("B", "C", "D")],
+        games: [[0, 1, 2, 3, 10, 5]],
+      });
+    });
+    const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: 2026 });
+    expect(result!.stats.mostAttended.filter((r) => r.name.toLowerCase() === "lloyd")).toEqual([
+      { name: "Lloyd", rank: 1, events: 2 },
+    ]);
+  });
+
+  const sixteen = () =>
+    Array.from({ length: 16 }, (_, i) => ({
+      walkInName: `P${i}`,
+      group: (i < 8 ? 1 : 2) as 1 | 2,
+    }));
+  const finals: Game[] = [
+    [0, 1, 8, 9, 12, 8],
+    [2, 3, 10, 11, 12, 8],
+    [4, 5, 12, 13, 12, 8],
+    [6, 7, 14, 15, 12, 8],
+  ];
+
+  test("double americano titles and podiums come from the finals", async () => {
+    const { t, base } = await setup();
+    await t.run(async (ctx) => {
+      await seedTournament(ctx, base, {
+        name: "DA",
+        startsAt: year(2026),
+        players: sixteen(),
+        games: [
+          [0, 1, 2, 3, 10, 5],
+          [8, 9, 10, 11, 5, 10],
+        ],
+        double: true,
+        finals,
+      });
+    });
+    const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: 2026 });
+    const hof = Object.fromEntries(
+      result!.stats.hallOfFame.map((r) => [r.name, [r.titles, r.podiums]]),
+    );
+    expect(hof).toEqual({
+      P0: [1, 1],
+      P1: [1, 1],
+      P8: [0, 1],
+      P9: [0, 1],
+      P2: [0, 1],
+      P3: [0, 1],
+    });
+  });
+
+  test("double americano without decided finals awards no titles", async () => {
+    const { t, base } = await setup();
+    await t.run(async (ctx) => {
+      await seedTournament(ctx, base, {
+        name: "DA",
+        startsAt: year(2026),
+        players: sixteen(),
+        games: [
+          [0, 1, 2, 3, 10, 5],
+          [8, 9, 10, 11, 5, 10],
+        ],
+        double: true,
+        finals: finals.slice(0, 3),
+      });
+    });
+    const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: 2026 });
+    expect(result!.stats.hallOfFame).toEqual([]);
   });
 
   test("series with no completed tournaments returns empty stats", async () => {
