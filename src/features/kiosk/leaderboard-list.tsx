@@ -1,6 +1,6 @@
 import type { LeaderboardEntry } from "#/features/tournaments/types";
 import { Avatar } from "./avatar";
-import { useAutoScroll } from "./hooks";
+import { useAutoScroll } from "./hooks/use-auto-scroll";
 
 function BoardRow({ entry }: { entry: LeaderboardEntry }) {
   const rank = entry.finalPlacement ?? entry.groupRank ?? entry.rank;

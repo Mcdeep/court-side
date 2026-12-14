@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "#/../convex/_generated/api";
-import { fitSize, useFitText } from "./hooks";
+import { fitSize, useFitText } from "./hooks/use-fit-text";
 
 export type Award = FunctionReturnType<typeof api.awards.forTournament>[number];
 
