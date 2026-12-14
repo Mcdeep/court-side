@@ -34,8 +34,14 @@ const config = defineConfig({
         extends: true,
         test: {
           name: "unit",
-          // Playwright specs in e2e/ run via `npm run test:e2e`, not vitest
-          exclude: ["e2e/**", "node_modules/**", "**/*.browser.test.{ts,tsx}"],
+          // Playwright specs in e2e/ run via `npm run test:e2e`, not vitest.
+          // .claude/worktrees holds full repo copies made by Claude Code agents.
+          exclude: [
+            "e2e/**",
+            "node_modules/**",
+            ".claude/worktrees/**",
+            "**/*.browser.test.{ts,tsx}",
+          ],
         },
       },
       {

@@ -10,6 +10,7 @@ dist
 
 # Local Claude Code settings
 .claude/settings.local.json
+.claude/worktrees/
 .playwright-mcp/
 
 # CodeGraph local index
