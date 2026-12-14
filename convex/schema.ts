@@ -253,9 +253,16 @@ export default defineSchema({
     }),
     movedParticipantIds: v.array(v.id("participants")),
     movedRatingHistoryIds: v.array(v.id("ratingHistory")),
-    // Points/tournaments added to the linked account's playerRatings row.
+    // What was added to the linked account's playerRatings row (or that
+    // the row was created by the merge). skillRating is set only when it
+    // filled in a missing rating.
     playerRatingsDelta: v.optional(
-      v.object({ points: v.number(), tournaments: v.number() }),
+      v.object({
+        points: v.number(),
+        tournaments: v.number(),
+        skillRating: v.optional(v.number()),
+        created: v.boolean(),
+      }),
     ),
   }).index("by_organization", ["organizationId"]),
 });

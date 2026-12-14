@@ -287,7 +287,7 @@ function PlayersPage() {
             <div className="grid grid-cols-2">
               {filteredWalkIns.map((w, i) => (
                 <div
-                  key={w.name}
+                  key={w.key}
                   className={`flex items-center gap-3 px-5 py-3
                     ${i % 2 === 0 ? "border-r border-zinc-100" : ""}
                     border-b border-zinc-100 last:border-b-0`}

@@ -172,7 +172,7 @@ describe("members.merge", () => {
         .unique();
       expect(rating).toMatchObject({ totalPoints: 27, tournamentsPlayed: 3 });
       const [log] = await ctx.db.query("memberMerges").take(1);
-      expect(log.playerRatingsDelta).toEqual({ points: 7, tournaments: 1 });
+      expect(log.playerRatingsDelta).toEqual({ points: 7, tournaments: 1, created: false });
     });
   });
 
@@ -235,5 +235,134 @@ describe("members.merge", () => {
     await expect(
       outsider.mutation(api.members.merge, { keepMemberId: keep, dropMemberId: drop }),
     ).rejects.toThrow(/Not a member/);
+  });
+
+  test("refuses, without writing, when a member has more than 500 entries", async () => {
+    const { t, organizer, addMember, addTournament } = await setup();
+    const keep = await addMember({ name: "Sam Jones" });
+    const drop = await addMember({ name: "Sam" });
+    const tournamentId = await addTournament();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 501; i++)
+        await ctx.db.insert("participants", {
+          tournamentId,
+          entryType: "solo",
+          isWalkIn: true,
+          walkInName: "Sam",
+          memberId: drop,
+        });
+    });
+    await expect(
+      organizer.mutation(api.members.merge, { keepMemberId: keep, dropMemberId: drop }),
+    ).rejects.toThrow(/more than 500/);
+    await t.run(async (ctx) => {
+      expect(await ctx.db.get(drop)).not.toBeNull();
+      const moved = await ctx.db
+        .query("participants")
+        .withIndex("by_member", (q) => q.eq("memberId", keep))
+        .take(1);
+      expect(moved).toHaveLength(0);
+    });
+  });
+});
+
+describe("members.mergePreview", () => {
+  test("uses the linked account's totals and matches what merge produces", async () => {
+    const { t, organizer, addMember, playerUserId, organizationId } = await setup();
+    await t.run((ctx) =>
+      ctx.db.insert("playerRatings", {
+        organizationId,
+        userId: playerUserId,
+        totalPoints: 100,
+        tournamentsPlayed: 8,
+        skillRating: 3.5,
+      }),
+    );
+    const keep = await addMember({ name: "Sam Jones", userId: playerUserId });
+    const drop = await addMember({ name: "Sam", startingPoints: 10, tournamentsPlayed: 2 });
+
+    const preview = await organizer.query(api.members.mergePreview, {
+      keepMemberId: keep,
+      dropMemberId: drop,
+    });
+    expect(preview).toMatchObject({
+      error: null,
+      keep: { points: 100, tournaments: 8, skillRating: 3.5 },
+      drop: { points: 10, tournaments: 2 },
+      result: { points: 110, tournaments: 10, skillRating: 3.5 },
+    });
+
+    await organizer.mutation(api.members.merge, { keepMemberId: keep, dropMemberId: drop });
+    const rating = await t.run((ctx) =>
+      ctx.db
+        .query("playerRatings")
+        .withIndex("by_organization_and_user", (q) =>
+          q.eq("organizationId", organizationId).eq("userId", playerUserId),
+        )
+        .unique(),
+    );
+    expect(rating).toMatchObject({ totalPoints: 110, tournamentsPlayed: 10 });
+  });
+
+  test("reports refusals and returns null once a member is gone", async () => {
+    const { t, organizer, addMember, addTournament, addEntry } = await setup();
+    const keep = await addMember({ name: "Sam" });
+    const drop = await addMember({ name: "Sam" });
+    const tournamentId = await addTournament();
+    await addEntry(keep, tournamentId, 1);
+    await addEntry(drop, tournamentId, 1);
+    const preview = await organizer.query(api.members.mergePreview, {
+      keepMemberId: keep,
+      dropMemberId: drop,
+    });
+    expect(preview?.error).toMatch(/same tournament/);
+
+    await t.run((ctx) => ctx.db.delete(drop));
+    expect(
+      await organizer.query(api.members.mergePreview, { keepMemberId: keep, dropMemberId: drop }),
+    ).toBeNull();
+  });
+});
+
+describe("Players history after a merge", () => {
+  test("shows merged duplicates as one player under the kept name", async () => {
+    const { t, organizer, addMember, addTournament, organizationId } = await setup();
+    const keep = await addMember({ name: "Sam Jones" });
+    const drop = await addMember({ name: "Sam" });
+    const addRosterEntry = async (memberId: Id<"members">, walkInName: string) => {
+      const tournamentId = await addTournament();
+      await t.run((ctx) =>
+        ctx.db.insert("participants", {
+          tournamentId,
+          entryType: "solo",
+          isWalkIn: true,
+          walkInName,
+          memberId,
+        }),
+      );
+    };
+    await addRosterEntry(keep, "Sam Jones");
+    await addRosterEntry(drop, "Sam");
+    // A legacy free-text walk-in with no roster row still groups by name.
+    const legacyTournament = await addTournament();
+    await t.run((ctx) =>
+      ctx.db.insert("participants", {
+        tournamentId: legacyTournament,
+        entryType: "solo",
+        isWalkIn: true,
+        walkInName: "Old Timer",
+      }),
+    );
+
+    await organizer.mutation(api.members.merge, { keepMemberId: keep, dropMemberId: drop });
+
+    const history = await organizer.query(api.participants.listByOrg, { organizationId });
+    expect(history.walkIns.map(({ name, count }) => ({ name, count }))).toEqual(
+      expect.arrayContaining([
+        { name: "Sam Jones", count: 2 },
+        { name: "Old Timer", count: 1 },
+      ]),
+    );
+    expect(history.walkIns).toHaveLength(2);
   });
 });
