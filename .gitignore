@@ -18,3 +18,7 @@ dist
 # Superpowers design docs and plans (local only)
 docs/superpowers/
 .superpowers/
+
+# Vitest browser-mode failure screenshots
+__screenshots__/
+.vitest-attachments/

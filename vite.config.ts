@@ -7,6 +7,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import netlify from "@netlify/vite-plugin-tanstack-start";
+import { playwright } from "@vitest/browser-playwright";
 
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
@@ -27,9 +28,34 @@ const config = defineConfig({
   },
   plugins: [devtools(), netlify(), tailwindcss(), tanstackStart(), viteReact()],
   test: {
-    // Playwright specs in e2e/ run via `npm run test:e2e`, not vitest
-    exclude: ["e2e/**", "node_modules/**"],
     passWithNoTests: true,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          // Playwright specs in e2e/ run via `npm run test:e2e`, not vitest
+          exclude: ["e2e/**", "node_modules/**", "**/*.browser.test.{ts,tsx}"],
+        },
+      },
+      {
+        // Layout tests that need real CSS and rendering, in headless Chromium.
+        // Only the plugins a component needs: the app/server plugins don't
+        // apply to a bare component render.
+        plugins: [tailwindcss(), viteReact()],
+        resolve: { tsconfigPaths: true },
+        test: {
+          name: "browser",
+          include: ["src/**/*.browser.test.{ts,tsx}"],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: "chromium" }],
+          },
+        },
+      },
+    ],
   },
 });
 

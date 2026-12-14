@@ -10,8 +10,10 @@ export function FinishedView({
   leaderboard: LeaderboardEntry[];
   awards: Award[];
 }) {
+  // minmax(0,1fr): a long unbroken name must not widen the awards column
+  // past the screen (a plain 1fr track never shrinks below its content).
   return (
-    <main className="flex-1 grid grid-cols-[1fr_460px] gap-7 p-8 min-h-0 overflow-y-auto">
+    <main className="flex-1 grid grid-cols-[minmax(0,1fr)_460px] gap-7 p-8 min-h-0 overflow-y-auto">
       <AwardsShowcase awards={awards} />
       <aside className="min-h-0">
         <section className="rounded-[28px] bg-white/[0.04] ring-1 ring-white/10 p-6 flex flex-col h-full min-h-0">

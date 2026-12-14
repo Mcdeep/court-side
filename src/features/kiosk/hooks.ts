@@ -88,7 +88,8 @@ export function useAutoScroll<T extends HTMLElement>(
 /**
  * Shrinks text to fit a fixed-size box. Steps the `--fit` CSS variable on the
  * content element down from 1 until the content fits inside the box's padding
- * (or `min` is reached), re-checking whenever the box resizes. Size the text
+ * (or `min` is reached), re-checking whenever the box resizes or web fonts
+ * finish loading. Size the text
  * with {@link fitSize} so it follows the variable.
  */
 export function useFitText(
@@ -118,10 +119,21 @@ export function useFitText(
       }
     };
     fit();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(fit);
-    ro.observe(box);
-    return () => ro.disconnect();
+
+    // A web font swapping in (font-display: swap) changes the text's size
+    // without resizing the box, so refit when fonts finish loading too.
+    let active = true;
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    void fonts?.ready.then(() => active && fit());
+    fonts?.addEventListener("loadingdone", fit);
+
+    const ro = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+    ro?.observe(box);
+    return () => {
+      active = false;
+      fonts?.removeEventListener("loadingdone", fit);
+      ro?.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, min, step]);
 
