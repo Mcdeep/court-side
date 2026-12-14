@@ -28,7 +28,8 @@ const config = defineConfig({
   plugins: [devtools(), netlify(), tailwindcss(), tanstackStart(), viteReact()],
   test: {
     // Playwright specs in e2e/ run via `npm run test:e2e`, not vitest
-    exclude: ["e2e/**", "node_modules/**"],
+    // .claude/worktrees holds full repo copies made by Claude Code agents
+    exclude: ["e2e/**", "node_modules/**", ".claude/worktrees/**"],
     passWithNoTests: true,
   },
 });
