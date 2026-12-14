@@ -177,7 +177,7 @@ const userColumns: ColumnDef<UserRecord>[] = [
 ];
 
 export function UsersTab() {
-  const users = useQuery(api.users.list);
+  const users = useQuery(api.users.list, {});
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
 

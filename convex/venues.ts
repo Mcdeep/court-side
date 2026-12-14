@@ -51,6 +51,9 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     await requireOrgAdmin(ctx, args.organizationId);
-    return ctx.db.insert("venues", args);
+    const name = args.name.trim();
+    if (!name) throw new Error("Name required");
+    if (args.courtCount < 1) throw new Error("Must have at least 1 court");
+    return ctx.db.insert("venues", { ...args, name });
   },
 });

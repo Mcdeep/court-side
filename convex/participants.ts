@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { requireOrgAdmin, requireUser } from "./lib/auth";
+import { isOrgMember, publicUser, requireOrgAdmin, requireUser } from "./lib/auth";
 import { splitDoubleAmericanoGroups } from "./formats/double_americano";
 import {
   groupSplitModeValidator,
@@ -131,7 +131,12 @@ export const list = query({
         const rating = tournament
           ? await participantSkillRating(ctx, p, tournament.organizationId)
           : p.skillRating;
-        return { ...p, user, rating, ...(resolvedUserId ? { resolvedUserId } : {}) };
+        return {
+          ...p,
+          user: publicUser(user),
+          rating,
+          ...(resolvedUserId ? { resolvedUserId } : {}),
+        };
       }),
     );
   },
@@ -145,6 +150,7 @@ export const listByOrg = query({
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .take(50);
 
+    const viewerIsMember = await isOrgMember(ctx, args.organizationId);
     const memberMap = new Map<string, { userId: Id<"users">; count: number }>();
     const walkInMap = new Map<string, { name: string; count: number }>();
 
@@ -179,7 +185,13 @@ export const listByOrg = query({
             q.eq("organizationId", args.organizationId).eq("userId", userId),
           )
           .unique();
-        return { ...user, tournamentCount: count, skillRating: playerRating?.skillRating };
+        return {
+          _id: user._id,
+          name: user.name,
+          email: viewerIsMember ? user.email : "",
+          tournamentCount: count,
+          skillRating: playerRating?.skillRating,
+        };
       }),
     );
 

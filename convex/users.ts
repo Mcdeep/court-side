@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { getUser, requireSuperAdmin } from "./lib/auth";
+import { getUser, isOrgMember, requireSuperAdmin } from "./lib/auth";
 
 export const upsert = mutation({
   args: {},
@@ -37,17 +37,22 @@ export const me = query({
   },
 });
 
-export const getById = query({
-  args: { userId: v.id("users") },
-  handler: async (ctx, args) => {
-    return ctx.db.get(args.userId);
-  },
-});
-
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    return ctx.db.query("users").take(200);
+  // Members pass their organisation to search for an account to link.
+  args: { organizationId: v.optional(v.id("organizations")) },
+  handler: async (ctx, args) => {
+    const viewer = await getUser(ctx);
+    const isSuperAdmin = viewer?.isSuperAdmin ?? false;
+    const isMember = args.organizationId ? await isOrgMember(ctx, args.organizationId) : false;
+    if (!isSuperAdmin && !isMember) return [];
+    const users = await ctx.db.query("users").take(200);
+    return users.map((user) => ({
+      _id: user._id,
+      _creationTime: user._creationTime,
+      name: user.name,
+      email: user.email,
+      isSuperAdmin: isSuperAdmin ? user.isSuperAdmin : undefined,
+    }));
   },
 });
 

@@ -1,6 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { requireUser, requireOrgAdmin, requireSuperAdmin } from "./lib/auth";
+import { requireOrgAdmin, requireSuperAdmin } from "./lib/auth";
 
 export const getBySlug = query({
   args: { slug: v.string() },
@@ -71,21 +71,6 @@ export const globalStats = query({
 });
 
 // adminCreate replaced by clerkAdmin.adminCreateOrg action
-
-export const create = mutation({
-  args: {
-    clerkOrgId: v.string(),
-    name: v.string(),
-    slug: v.string(),
-  },
-  handler: async (ctx, args) => {
-    await requireUser(ctx);
-    return ctx.db.insert("organizations", {
-      ...args,
-      status: "active",
-    });
-  },
-});
 
 export const update = mutation({
   args: {

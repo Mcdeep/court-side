@@ -10,11 +10,13 @@ import { useAsyncAction } from "#/hooks/use-async-action";
 import { cleanErrorText } from "#/lib/utils";
 
 export function LinkMemberModal({
+  organizationId,
   memberId,
   memberName,
   linkedUserIds,
   onClose,
 }: {
+  organizationId: Id<"organizations">;
   memberId: Id<"members">;
   memberName: string;
   linkedUserIds: Id<"users">[];
@@ -22,7 +24,7 @@ export function LinkMemberModal({
 }) {
   const [search, setSearch] = useState("");
   const { working, error, setError, run } = useAsyncAction();
-  const allUsers = useQuery(api.users.list);
+  const allUsers = useQuery(api.users.list, { organizationId });
   const linkMember = useMutation(api.members.link);
 
   const filtered = (allUsers ?? [])

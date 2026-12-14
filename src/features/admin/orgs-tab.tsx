@@ -259,7 +259,7 @@ function AssignAdminInline({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
-  const users = useQuery(api.users.list);
+  const users = useQuery(api.users.list, {});
   const assignAdmin = useAction(api.clerkActions.assignOrgAdmin);
 
   const q = search.toLowerCase();
