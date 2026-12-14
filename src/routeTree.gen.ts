@@ -20,6 +20,7 @@ import { Route as SlugSettingsRouteImport } from './routes/$slug/settings'
 import { Route as JoinTournamentIdRouteImport } from './routes/join/$tournamentId'
 import { Route as KioskTournamentIdRouteImport } from './routes/kiosk/$tournamentId'
 import { Route as ManageTournamentIdRouteImport } from './routes/manage/$tournamentId'
+import { Route as SlugSeriesSeriesIdRouteImport } from './routes/$slug/series/$seriesId'
 import { Route as SlugTournamentsIndexRouteImport } from './routes/$slug/tournaments/index'
 import { Route as SlugTournamentsTournamentIdRouteImport } from './routes/$slug/tournaments/$tournamentId'
 import { Route as SlugTournamentsNewRouteImport } from './routes/$slug/tournaments/new'
@@ -79,6 +80,11 @@ const ManageTournamentIdRoute = ManageTournamentIdRouteImport.update({
   path: '/manage/$tournamentId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SlugSeriesSeriesIdRoute = SlugSeriesSeriesIdRouteImport.update({
+  id: '/series/$seriesId',
+  path: '/series/$seriesId',
+  getParentRoute: () => SlugRoute,
+} as any)
 const SlugTournamentsIndexRoute = SlugTournamentsIndexRouteImport.update({
   id: '/tournaments/',
   path: '/tournaments/',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/join/$tournamentId': typeof JoinTournamentIdRoute
   '/kiosk/$tournamentId': typeof KioskTournamentIdRoute
   '/manage/$tournamentId': typeof ManageTournamentIdRoute
+  '/$slug/series/$seriesId': typeof SlugSeriesSeriesIdRoute
   '/$slug/tournaments/$tournamentId': typeof SlugTournamentsTournamentIdRoute
   '/$slug/tournaments/new': typeof SlugTournamentsNewRoute
   '/$slug/tournaments/': typeof SlugTournamentsIndexRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/join/$tournamentId': typeof JoinTournamentIdRoute
   '/kiosk/$tournamentId': typeof KioskTournamentIdRoute
   '/manage/$tournamentId': typeof ManageTournamentIdRoute
+  '/$slug/series/$seriesId': typeof SlugSeriesSeriesIdRoute
   '/$slug/tournaments/$tournamentId': typeof SlugTournamentsTournamentIdRoute
   '/$slug/tournaments/new': typeof SlugTournamentsNewRoute
   '/$slug/tournaments': typeof SlugTournamentsIndexRoute
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/join/$tournamentId': typeof JoinTournamentIdRoute
   '/kiosk/$tournamentId': typeof KioskTournamentIdRoute
   '/manage/$tournamentId': typeof ManageTournamentIdRoute
+  '/$slug/series/$seriesId': typeof SlugSeriesSeriesIdRoute
   '/$slug/tournaments/$tournamentId': typeof SlugTournamentsTournamentIdRoute
   '/$slug/tournaments/new': typeof SlugTournamentsNewRoute
   '/$slug/tournaments/': typeof SlugTournamentsIndexRoute
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
     | '/join/$tournamentId'
     | '/kiosk/$tournamentId'
     | '/manage/$tournamentId'
+    | '/$slug/series/$seriesId'
     | '/$slug/tournaments/$tournamentId'
     | '/$slug/tournaments/new'
     | '/$slug/tournaments/'
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
     | '/join/$tournamentId'
     | '/kiosk/$tournamentId'
     | '/manage/$tournamentId'
+    | '/$slug/series/$seriesId'
     | '/$slug/tournaments/$tournamentId'
     | '/$slug/tournaments/new'
     | '/$slug/tournaments'
@@ -191,6 +202,7 @@ export interface FileRouteTypes {
     | '/join/$tournamentId'
     | '/kiosk/$tournamentId'
     | '/manage/$tournamentId'
+    | '/$slug/series/$seriesId'
     | '/$slug/tournaments/$tournamentId'
     | '/$slug/tournaments/new'
     | '/$slug/tournaments/'
@@ -285,6 +297,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ManageTournamentIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$slug/series/$seriesId': {
+      id: '/$slug/series/$seriesId'
+      path: '/series/$seriesId'
+      fullPath: '/$slug/series/$seriesId'
+      preLoaderRoute: typeof SlugSeriesSeriesIdRouteImport
+      parentRoute: typeof SlugRoute
+    }
     '/$slug/tournaments/': {
       id: '/$slug/tournaments/'
       path: '/tournaments'
@@ -314,6 +333,7 @@ interface SlugRouteChildren {
   SlugPlayersRoute: typeof SlugPlayersRoute
   SlugRankingsRoute: typeof SlugRankingsRoute
   SlugSettingsRoute: typeof SlugSettingsRoute
+  SlugSeriesSeriesIdRoute: typeof SlugSeriesSeriesIdRoute
   SlugTournamentsTournamentIdRoute: typeof SlugTournamentsTournamentIdRoute
   SlugTournamentsNewRoute: typeof SlugTournamentsNewRoute
   SlugTournamentsIndexRoute: typeof SlugTournamentsIndexRoute
@@ -324,6 +344,7 @@ const SlugRouteChildren: SlugRouteChildren = {
   SlugPlayersRoute: SlugPlayersRoute,
   SlugRankingsRoute: SlugRankingsRoute,
   SlugSettingsRoute: SlugSettingsRoute,
+  SlugSeriesSeriesIdRoute: SlugSeriesSeriesIdRoute,
   SlugTournamentsTournamentIdRoute: SlugTournamentsTournamentIdRoute,
   SlugTournamentsNewRoute: SlugTournamentsNewRoute,
   SlugTournamentsIndexRoute: SlugTournamentsIndexRoute,
