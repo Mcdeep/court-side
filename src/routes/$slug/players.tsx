@@ -10,6 +10,7 @@ import type { Id } from "#/../convex/_generated/dataModel";
 import { AddMemberModal } from "#/features/players/add-member-modal";
 import { ImportMembersModal } from "#/features/players/import-members-modal";
 import { LinkMemberModal } from "#/features/players/link-member-modal";
+import { MergeMemberModal } from "#/features/players/merge-member-modal";
 
 export const Route = createFileRoute("/$slug/players")({
   component: PlayersPage,
@@ -23,6 +24,7 @@ function PlayersPage() {
   const [linkingMember, setLinkingMember] = useState<{ id: Id<"members">; name: string } | null>(
     null,
   );
+  const [mergingMemberId, setMergingMemberId] = useState<Id<"members"> | null>(null);
   const [removeError, setRemoveError] = useState<{ id: Id<"members">; message: string } | null>(
     null,
   );
@@ -49,6 +51,7 @@ function PlayersPage() {
   );
   const filteredWalkIns = walkIns.filter((w) => !q || w.name.toLowerCase().includes(q));
   const filteredRoster = roster.filter((m) => !q || m.name.toLowerCase().includes(q));
+  const mergingMember = roster.find((m) => m._id === mergingMemberId);
 
   return (
     <div className="w-full px-10 py-8">
@@ -69,6 +72,14 @@ function PlayersPage() {
             .map((m) => m.userId)
             .filter((id): id is Id<"users"> => id !== undefined)}
           onClose={() => setLinkingMember(null)}
+        />
+      )}
+
+      {mergingMember && (
+        <MergeMemberModal
+          duplicate={mergingMember}
+          roster={roster}
+          onClose={() => setMergingMemberId(null)}
         />
       )}
 
@@ -160,6 +171,14 @@ function PlayersPage() {
                       Link
                     </Button>
                   )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Merge this duplicate into another roster member"
+                    onClick={() => setMergingMemberId(m._id)}
+                  >
+                    Merge
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -268,7 +287,7 @@ function PlayersPage() {
             <div className="grid grid-cols-2">
               {filteredWalkIns.map((w, i) => (
                 <div
-                  key={w.name}
+                  key={w.key}
                   className={`flex items-center gap-3 px-5 py-3
                     ${i % 2 === 0 ? "border-r border-zinc-100" : ""}
                     border-b border-zinc-100 last:border-b-0`}

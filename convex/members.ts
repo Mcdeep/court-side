@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { isOrgMember, requireOrgAdmin } from "./lib/auth";
+import { applyMerge, planMerge } from "./lib/memberMerge";
 
 const MIN_SKILL_RATING = 1;
 const MAX_SKILL_RATING = 7;
@@ -140,6 +141,50 @@ export const setSkillRating = mutation({
     }
     assertValidSkillRating(args.skillRating);
     await ctx.db.patch(args.memberId, { skillRating: args.skillRating });
+  },
+});
+
+const mergeArgs = {
+  keepMemberId: v.id("members"),
+  dropMemberId: v.id("members"),
+};
+
+// What the merge confirmation dialog shows: each side's current totals
+// (account totals for a linked member) and the merged result.
+export const mergePreview = query({
+  args: mergeArgs,
+  handler: async (ctx, args) => {
+    // null once a merge has deleted one of them, so the open dialog
+    // doesn't error while it closes.
+    const keep = await ctx.db.get(args.keepMemberId);
+    const drop = await ctx.db.get(args.dropMemberId);
+    if (!keep || !drop) return null;
+    await requireOrgAdmin(ctx, keep.organizationId);
+    const plan = await planMerge(ctx, keep, drop);
+    return {
+      error: plan.error,
+      keep: plan.keepTotals,
+      drop: plan.dropTotals,
+      result: plan.result,
+      movedEntries: plan.dropEntries.length,
+    };
+  },
+});
+
+// Folds a duplicate roster row (dropMemberId) into the one being kept
+// (see lib/memberMerge.ts). A memberMerges row records everything needed
+// to undo it by hand.
+export const merge = mutation({
+  args: { ...mergeArgs, name: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const keep = await ctx.db.get(args.keepMemberId);
+    const drop = await ctx.db.get(args.dropMemberId);
+    if (!keep || !drop) throw new Error("Member not found");
+    const { user } = await requireOrgAdmin(ctx, keep.organizationId);
+    const plan = await planMerge(ctx, keep, drop);
+    if (plan.error) throw new Error(plan.error);
+    await applyMerge(ctx, keep, drop, plan, { name: args.name, mergedBy: user._id });
+    return null;
   },
 });
 

@@ -8,7 +8,7 @@ import {
   participantSkillRating,
 } from "./lib/doubleAmericano";
 import type { MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 
 const MIN_SKILL_RATING = 1;
 const MAX_SKILL_RATING = 7;
@@ -152,7 +152,12 @@ export const listByOrg = query({
 
     const viewerIsMember = await isOrgMember(ctx, args.organizationId);
     const memberMap = new Map<string, { userId: Id<"users">; count: number }>();
-    const walkInMap = new Map<string, { name: string; count: number }>();
+    const walkInMap = new Map<string, { key: string; name: string; count: number }>();
+    const rosterMembers = new Map<string, Doc<"members"> | null>();
+    const getRosterMember = async (memberId: Id<"members">) => {
+      if (!rosterMembers.has(memberId)) rosterMembers.set(memberId, await ctx.db.get(memberId));
+      return rosterMembers.get(memberId) ?? null;
+    };
 
     for (const t of tournaments) {
       const participants = await ctx.db
@@ -161,14 +166,22 @@ export const listByOrg = query({
         .take(200);
 
       for (const p of participants) {
-        if (p.userId) {
-          const key = p.userId as string;
-          const entry = memberMap.get(key) ?? { userId: p.userId as Id<"users">, count: 0 };
+        // Roster-backed entries group by their member (current name, or
+        // their account once linked), so merged duplicates show as one
+        // player. Older free-text walk-ins still group by the typed name.
+        // The member's current link wins over the userId stored on the
+        // entry, which goes stale after an unlink (same as `list`).
+        const rosterMember = p.memberId ? await getRosterMember(p.memberId) : null;
+        const userId = rosterMember?.userId ?? p.userId;
+        if (userId) {
+          const key = userId as string;
+          const entry = memberMap.get(key) ?? { userId, count: 0 };
           entry.count++;
           memberMap.set(key, entry);
-        } else if (p.isWalkIn && p.walkInName) {
-          const key = p.walkInName;
-          const entry = walkInMap.get(key) ?? { name: p.walkInName, count: 0 };
+        } else if (rosterMember || (p.isWalkIn && p.walkInName)) {
+          const key = rosterMember ? `member:${rosterMember._id}` : `name:${p.walkInName}`;
+          const name = rosterMember?.name ?? p.walkInName ?? "";
+          const entry = walkInMap.get(key) ?? { key, name, count: 0 };
           entry.count++;
           walkInMap.set(key, entry);
         }
