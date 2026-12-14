@@ -226,5 +226,36 @@ export default defineSchema({
     pointsEarned: v.number(),
   })
     .index("by_organization_and_user", ["organizationId", "userId"])
-    .index("by_tournament", ["tournamentId"]),
+    .index("by_tournament", ["tournamentId"])
+    .index("by_member", ["memberId"]),
+
+  // Audit log for members.merge: enough to reverse a wrong merge by hand
+  // (the dropped row's fields, the kept row's fields before the merge and
+  // every document that was repointed).
+  memberMerges: defineTable({
+    organizationId: v.id("organizations"),
+    keptMemberId: v.id("members"),
+    droppedMemberId: v.id("members"),
+    mergedBy: v.id("users"),
+    keptBefore: v.object({
+      name: v.string(),
+      userId: v.optional(v.id("users")),
+      startingPoints: v.optional(v.number()),
+      tournamentsPlayed: v.optional(v.number()),
+      skillRating: v.optional(v.number()),
+    }),
+    dropped: v.object({
+      name: v.string(),
+      userId: v.optional(v.id("users")),
+      startingPoints: v.optional(v.number()),
+      tournamentsPlayed: v.optional(v.number()),
+      skillRating: v.optional(v.number()),
+    }),
+    movedParticipantIds: v.array(v.id("participants")),
+    movedRatingHistoryIds: v.array(v.id("ratingHistory")),
+    // Points/tournaments added to the linked account's playerRatings row.
+    playerRatingsDelta: v.optional(
+      v.object({ points: v.number(), tournaments: v.number() }),
+    ),
+  }).index("by_organization", ["organizationId"]),
 });
