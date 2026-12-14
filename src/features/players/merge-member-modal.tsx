@@ -16,9 +16,19 @@ type Totals = { points?: number; tournaments: number; skillRating?: number };
 function normalize(s: string) {
   return s
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
+}
+
+// The roster members `duplicate` could be merged into, matching `search`.
+export function mergeCandidates<T extends { _id: string; name: string }>(
+  roster: T[],
+  duplicateId: string,
+  search: string,
+) {
+  const q = normalize(search);
+  return roster.filter((m) => m._id !== duplicateId && (!q || normalize(m.name).includes(q)));
 }
 
 // Opened from a duplicate roster row: pick the member to keep, confirm,
@@ -42,10 +52,7 @@ export function MergeMemberModal({
     keep ? { keepMemberId: keep._id, dropMemberId: duplicate._id } : "skip",
   );
 
-  const q = normalize(search);
-  const candidates = roster
-    .filter((m) => m._id !== duplicate._id)
-    .filter((m) => !q || normalize(m.name).includes(q));
+  const candidates = mergeCandidates(roster, duplicate._id, search);
 
   function pick(id: Id<"members">) {
     const m = roster.find((r) => r._id === id);
