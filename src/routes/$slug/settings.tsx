@@ -1,4 +1,4 @@
-import { createFileRoute, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "#/../convex/_generated/api";
 import { useState } from "react";
@@ -133,7 +133,7 @@ function SeriesSection({ org }: { org: Organization }) {
           {series.length > 0 && (
             <ul className="divide-y divide-zinc-100 ring-1 ring-zinc-200/80 rounded-xl">
               {series.map((s) => (
-                <SeriesRow key={s._id} seriesId={s._id} name={s.name} />
+                <SeriesRow key={s._id} slug={org.slug} seriesId={s._id} name={s.name} />
               ))}
             </ul>
           )}
@@ -155,7 +155,15 @@ function SeriesSection({ org }: { org: Organization }) {
   );
 }
 
-function SeriesRow({ seriesId, name }: { seriesId: Id<"series">; name: string }) {
+function SeriesRow({
+  slug,
+  seriesId,
+  name,
+}: {
+  slug: string;
+  seriesId: Id<"series">;
+  name: string;
+}) {
   const [mode, setMode] = useState<"view" | "rename" | "confirmDelete">("view");
   const [draft, setDraft] = useState(name);
   const { working, error, run } = useAsyncAction();
@@ -220,6 +228,13 @@ function SeriesRow({ seriesId, name }: { seriesId: Id<"series">; name: string })
         <div className="flex items-center justify-between gap-4">
           <span className="font-semibold text-[14px] truncate">{name}</span>
           <div className="flex items-center gap-3 shrink-0">
+            <Link
+              to="/$slug/series/$seriesId"
+              params={{ slug, seriesId }}
+              className="text-[13px] font-medium text-ink-mute hover:text-ink transition-colors"
+            >
+              Stats
+            </Link>
             <button
               onClick={() => {
                 setDraft(name);
