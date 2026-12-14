@@ -4,7 +4,7 @@ import { api } from "#/../convex/_generated/api";
 import { useEffect, useState } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Icon } from "#/components/ui/icon";
-import { useClock } from "#/features/kiosk/hooks";
+import { useClock } from "#/features/kiosk/hooks/use-clock";
 import { CourtsPanel } from "#/features/kiosk/courts-panel";
 import { BoardList } from "#/features/kiosk/leaderboard-list";
 import { TickerMarquee } from "#/features/kiosk/ticker";

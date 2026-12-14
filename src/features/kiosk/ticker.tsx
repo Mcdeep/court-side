@@ -1,7 +1,7 @@
 import { Icon } from "#/components/ui/icon";
 import { participantName } from "#/lib/names";
 import type { Match } from "#/features/tournaments/types";
-import { useAutoScroll } from "./hooks";
+import { useAutoScroll } from "./hooks/use-auto-scroll";
 
 export function TickerMarquee({ matches }: { matches: Match[] }) {
   const ref = useAutoScroll<HTMLDivElement>(

@@ -2,7 +2,7 @@ import { Icon } from "#/components/ui/icon";
 import { JoinQR } from "#/components/ui/join-qr";
 import type { Match } from "#/features/tournaments/types";
 import { CourtCard } from "./court-card";
-import { useRotatingPages } from "./hooks";
+import { useRotatingPages } from "./hooks/use-rotating-pages";
 
 const ROTATE_MS = 7_000;
 

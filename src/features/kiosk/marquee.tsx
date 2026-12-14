@@ -1,4 +1,4 @@
-import { useAutoScroll } from "./hooks";
+import { useAutoScroll } from "./hooks/use-auto-scroll";
 
 export function Marquee({
   children,
