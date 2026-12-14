@@ -446,6 +446,101 @@ describe("seriesStats.get", () => {
     expect(result!.stats.hallOfFame).toEqual([]);
   });
 
+  test("a corrected account link keeps one history for the roster member", async () => {
+    const { t, base } = await setup();
+    await t.run(async (ctx) => {
+      const wrong = await ctx.db.insert("users", {
+        clerkUserId: "wrong",
+        name: "Wrong Account",
+        email: "wrong@example.test",
+      });
+      const right = await ctx.db.insert("users", {
+        clerkUserId: "right",
+        name: "Robin",
+        email: "robin@example.test",
+      });
+      const memberId = await ctx.db.insert("members", {
+        organizationId: base.organizationId,
+        name: "Robin",
+        userId: wrong,
+      });
+      await seedTournament(ctx, base, {
+        name: "W1",
+        startsAt: year(2026),
+        players: [{ memberId, userId: wrong }, ...walkIns("B", "C", "D")],
+        games: [[0, 1, 2, 3, 10, 5]],
+      });
+      // The admin corrects the link; older participant rows keep the old account.
+      await ctx.db.patch(memberId, { userId: right });
+      await seedTournament(ctx, base, {
+        name: "W2",
+        startsAt: year(2026) + 1,
+        players: [{ memberId, userId: right }, ...walkIns("B", "C", "D")],
+        games: [[0, 1, 2, 3, 10, 5]],
+      });
+    });
+    const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: 2026 });
+    const names = result!.stats.mostAttended.map((r) => r.name);
+    expect(names).not.toContain("Wrong Account");
+    expect(result!.stats.mostAttended.find((r) => r.name === "Robin")?.events).toBe(2);
+  });
+
+  test("an unlinked roster member keeps one history", async () => {
+    const { t, base } = await setup();
+    await t.run(async (ctx) => {
+      const old = await ctx.db.insert("users", {
+        clerkUserId: "old",
+        name: "Old Account",
+        email: "old@example.test",
+      });
+      const memberId = await ctx.db.insert("members", {
+        organizationId: base.organizationId,
+        name: "Sky",
+      });
+      await seedTournament(ctx, base, {
+        name: "W1",
+        startsAt: year(2026),
+        players: [{ memberId, userId: old }, ...walkIns("B", "C", "D")],
+        games: [[0, 1, 2, 3, 10, 5]],
+      });
+      await seedTournament(ctx, base, {
+        name: "W2",
+        startsAt: year(2026) + 1,
+        players: [{ memberId }, ...walkIns("B", "C", "D")],
+        games: [[0, 1, 2, 3, 10, 5]],
+      });
+    });
+    const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: 2026 });
+    expect(result!.stats.mostAttended.find((r) => r.name === "Sky")?.events).toBe(2);
+    expect(result!.stats.mostAttended.map((r) => r.name)).not.toContain("Old Account");
+  });
+
+  test("finds completed tournaments behind more than 500 earlier unplayed ones", async () => {
+    const { t, base } = await setup();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 501; i++)
+        await ctx.db.insert("tournaments", {
+          organizationId: base.organizationId,
+          venueId: base.venueId,
+          seriesId: base.seriesId,
+          name: `Draft ${i}`,
+          format: "americano",
+          state: "archived",
+          startsAt: year(2025),
+          endsAt: year(2025),
+        });
+      await seedTournament(ctx, base, {
+        name: "Played",
+        startsAt: year(2026),
+        players: walkIns("A", "B", "C", "D"),
+        games: [[0, 1, 2, 3, 10, 5]],
+      });
+    });
+    const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId, year: 2026 });
+    expect(result!.years).toEqual([2026]);
+    expect(result!.stats.summary.events).toBe(1);
+  });
+
   test("series with no completed tournaments returns empty stats", async () => {
     const { t, base } = await setup();
     const result = await t.query(api.seriesStats.get, { seriesId: base.seriesId });

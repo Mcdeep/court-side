@@ -57,14 +57,16 @@ export const get = query({
     if (!series) return null;
 
     // Completed tournaments, plus archived ones that were played to the end
-    // (ratings awarded) — archiving only hides a finished event.
+    // (ratings awarded) — archiving only hides a finished event. Every
+    // tournament in the series is scanned: a cap here would silently drop
+    // later events, so an oversized series fails on Convex's read limit
+    // instead of publishing partial totals.
     const tournaments: Doc<"tournaments">[] = [];
-    for (const t of await ctx.db
+    for await (const t of ctx.db
       .query("tournaments")
       .withIndex("by_organization_and_seriesId", (q) =>
         q.eq("organizationId", series.organizationId).eq("seriesId", series._id),
-      )
-      .take(500))
+      ))
       if (t.state === "completed" || (t.state === "archived" && (await hasRatingAwards(ctx, t))))
         tournaments.push(t);
 
@@ -87,17 +89,16 @@ export const get = query({
   },
 });
 
-// Maps participants to a key that is stable across weeks: the linked user,
-// else the roster member (collapsed into its user once linked), else the
-// walk-in name trimmed and lower-cased. A walk-in whose name matches exactly
+// Maps participants to a key that is stable across weeks: the roster member
+// (as its currently linked user, if any), else the participant's account,
+// else the walk-in name trimmed and lower-cased. A walk-in whose name matches exactly
 // one roster member (trimmed, case ignored) counts as that member, which
 // covers weeks played before they were added to the roster.
 async function playerIdentity(ctx: QueryCtx, organizationId: Id<"organizations">) {
   const memberByName = new Map<string, Doc<"members"> | null>();
-  for (const m of await ctx.db
+  for await (const m of ctx.db
     .query("members")
-    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
-    .take(2000)) {
+    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))) {
     const name = m.name.trim().toLowerCase();
     memberByName.set(name, memberByName.has(name) ? null : m);
   }
@@ -119,7 +120,9 @@ async function playerIdentity(ctx: QueryCtx, organizationId: Id<"organizations">
       ? memberByName.get(p.walkInName.trim().toLowerCase())
       : undefined;
     const member = p.memberId ? await getMember(p.memberId) : (walkInMember ?? null);
-    const userId = p.userId ?? member?.userId;
+    // The roster member is the source of truth: members.link/unlink only
+    // change the member row, so a participant's stored userId can be stale.
+    const userId = member ? member.userId : p.userId;
     let key: string;
     let name: string | undefined;
     if (userId) {
