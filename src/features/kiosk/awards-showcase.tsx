@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "#/../convex/_generated/api";
 
@@ -6,30 +6,82 @@ export type Award = FunctionReturnType<typeof api.awards.forTournament>[number];
 
 const ROTATE_MS = 8000;
 const CARD = "rounded-[28px] bg-white/[0.04] ring-1 ring-white/10";
+const MIN_FIT = 0.4;
 
-function AwardCard({ award, large }: { award: Award; large?: boolean }) {
+// Shrinks the featured card's text (via the --fit CSS variable) until it fits
+// inside the card, so long team names never spill outside it.
+function useFitText(key: string) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const content = contentRef.current;
+    if (!box || !content) return;
+    const fit = () => {
+      const style = getComputedStyle(box);
+      const availH =
+        box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const availW =
+        box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const overflows = () => content.scrollHeight > availH || content.scrollWidth > availW;
+      let scale = 1;
+      content.style.setProperty("--fit", "1");
+      while (scale > MIN_FIT && overflows()) {
+        scale = Math.max(MIN_FIT, scale - 0.05);
+        content.style.setProperty("--fit", String(scale));
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [key]);
+
+  return { boxRef, contentRef };
+}
+
+const fitSize = (px: number) => ({ fontSize: `calc(${px}px * var(--fit, 1))` });
+
+function FeaturedAwardCard({ award }: { award: Award }) {
+  const { boxRef, contentRef } = useFitText(
+    `${award.id}|${award.winners.join("|")}|${award.detail}`,
+  );
   return (
     <div
-      className={`${CARD} ${large ? "h-full p-14 justify-center gap-4" : "p-6 gap-2"} flex flex-col`}
+      ref={boxRef}
+      className={`${CARD} h-full p-14 flex flex-col justify-center overflow-hidden`}
     >
-      <div className={large ? "text-[96px] leading-none" : "text-[32px] leading-none"}>
-        {award.emoji}
+      <div ref={contentRef} className="flex flex-col gap-4 min-w-0 break-words">
+        <div className="leading-none" style={fitSize(96)}>
+          {award.emoji}
+        </div>
+        <div className="text-paper/50 font-bold uppercase tracking-wider" style={fitSize(18)}>
+          {award.title}
+        </div>
+        <div className="font-display font-bold leading-tight" style={fitSize(64)}>
+          {award.winners.join(" & ")}
+        </div>
+        <div className="font-mono tnum text-accent font-bold" style={fitSize(28)}>
+          {award.detail}
+        </div>
       </div>
-      <div
-        className={`text-paper/50 font-bold uppercase tracking-wider ${large ? "text-[18px]" : "text-[12.5px]"}`}
-      >
+    </div>
+  );
+}
+
+function AwardCard({ award }: { award: Award }) {
+  return (
+    <div className={`${CARD} p-6 gap-2 flex flex-col min-w-0 break-words`}>
+      <div className="text-[32px] leading-none">{award.emoji}</div>
+      <div className="text-paper/50 font-bold uppercase tracking-wider text-[12.5px]">
         {award.title}
       </div>
-      <div
-        className={`font-display font-bold leading-tight ${large ? "text-[64px]" : "text-[24px]"}`}
-      >
+      <div className="font-display font-bold leading-tight text-[24px]">
         {award.winners.join(" & ")}
       </div>
-      <div
-        className={`font-mono tnum text-accent font-bold ${large ? "text-[28px]" : "text-[15px]"}`}
-      >
-        {award.detail}
-      </div>
+      <div className="font-mono tnum text-accent font-bold text-[15px]">{award.detail}</div>
     </div>
   );
 }
@@ -67,7 +119,7 @@ export function AwardsShowcase({ awards }: { awards: Award[] }) {
   return (
     <div className="flex flex-col gap-5 min-h-0 h-full">
       <div data-testid="featured-award" data-award={featured.id} className="flex-1 min-h-0">
-        <AwardCard award={featured} large />
+        <FeaturedAwardCard award={featured} />
       </div>
       <ul
         className="grid gap-3"
