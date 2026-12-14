@@ -1,35 +1,50 @@
 import { useEffect, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "#/../convex/_generated/api";
+import { fitSize, useFitText } from "./hooks";
 
 export type Award = FunctionReturnType<typeof api.awards.forTournament>[number];
 
 const ROTATE_MS = 8000;
 const CARD = "rounded-[28px] bg-white/[0.04] ring-1 ring-white/10";
 
-function AwardCard({ award, large }: { award: Award; large?: boolean }) {
+// Long team names shrink to fit rather than spilling outside the card.
+function FeaturedAwardCard({ award }: { award: Award }) {
+  const { boxRef, contentRef } = useFitText([award.id, award.winners.join("|"), award.detail]);
   return (
     <div
-      className={`${CARD} ${large ? "h-full p-14 justify-center gap-4" : "p-6 gap-2"} flex flex-col`}
+      ref={boxRef}
+      className={`${CARD} h-full p-14 flex flex-col justify-center overflow-hidden`}
     >
-      <div className={large ? "text-[96px] leading-none" : "text-[32px] leading-none"}>
-        {award.emoji}
+      <div ref={contentRef} className="flex flex-col gap-4 min-w-0 break-words">
+        <div className="leading-none" style={fitSize(96)}>
+          {award.emoji}
+        </div>
+        <div className="text-paper/50 font-bold uppercase tracking-wider" style={fitSize(18)}>
+          {award.title}
+        </div>
+        <div className="font-display font-bold leading-tight" style={fitSize(64)}>
+          {award.winners.join(" & ")}
+        </div>
+        <div className="font-mono tnum text-accent font-bold" style={fitSize(28)}>
+          {award.detail}
+        </div>
       </div>
-      <div
-        className={`text-paper/50 font-bold uppercase tracking-wider ${large ? "text-[18px]" : "text-[12.5px]"}`}
-      >
+    </div>
+  );
+}
+
+function AwardCard({ award }: { award: Award }) {
+  return (
+    <div className={`${CARD} p-6 gap-2 flex flex-col min-w-0 break-words`}>
+      <div className="text-[32px] leading-none">{award.emoji}</div>
+      <div className="text-paper/50 font-bold uppercase tracking-wider text-[12.5px]">
         {award.title}
       </div>
-      <div
-        className={`font-display font-bold leading-tight ${large ? "text-[64px]" : "text-[24px]"}`}
-      >
+      <div className="font-display font-bold leading-tight text-[24px]">
         {award.winners.join(" & ")}
       </div>
-      <div
-        className={`font-mono tnum text-accent font-bold ${large ? "text-[28px]" : "text-[15px]"}`}
-      >
-        {award.detail}
-      </div>
+      <div className="font-mono tnum text-accent font-bold text-[15px]">{award.detail}</div>
     </div>
   );
 }
@@ -67,7 +82,7 @@ export function AwardsShowcase({ awards }: { awards: Award[] }) {
   return (
     <div className="flex flex-col gap-5 min-h-0 h-full">
       <div data-testid="featured-award" data-award={featured.id} className="flex-1 min-h-0">
-        <AwardCard award={featured} large />
+        <FeaturedAwardCard award={featured} />
       </div>
       <ul
         className="grid gap-3"
