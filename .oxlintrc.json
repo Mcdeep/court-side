@@ -1,0 +1,86 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["convex/**/*.ts"],
+      "rules": {
+        "max-lines": ["error", { "max": 200 }],
+        "max-depth": ["error", { "max": 2 }]
+      }
+    },
+    {
+      "files": ["convex/**/*.test.ts"],
+      "rules": {
+        "max-lines": ["error", { "max": 300 }]
+      }
+    },
+    {
+      "files": [
+        "convex/_generated/**",
+        "convex/schema.ts",
+        "convex/seed.ts",
+        "convex/lib/awards/fixtures.ts"
+      ],
+      "rules": {
+        "max-lines": "off",
+        "max-depth": "off"
+      }
+    },
+    {
+      "files": [
+        "convex/doubleAmericano.test.ts",
+        "convex/formats/americano.test.ts",
+        "convex/formats/americano.ts",
+        "convex/leaderboard.ts",
+        "convex/lib/roundGeneration.ts",
+        "convex/lib/seriesStats.ts",
+        "convex/lib/tournamentStandings.ts",
+        "convex/memberMerge.test.ts",
+        "convex/members.ts",
+        "convex/participants.ts",
+        "convex/ratings.ts",
+        "convex/rounds.test.ts",
+        "convex/rounds.ts",
+        "convex/scores.ts",
+        "convex/series.test.ts",
+        "convex/seriesStats.test.ts",
+        "convex/standings.test.ts",
+        "convex/tournaments.ts"
+      ],
+      "rules": {
+        "max-lines": "off"
+      }
+    },
+    {
+      "files": [
+        "convex/doubleAmericano.test.ts",
+        "convex/formats/americano.test.ts",
+        "convex/formats/americano.ts",
+        "convex/formats/double_americano.test.ts",
+        "convex/formats/round_robin.ts",
+        "convex/leaderboard.ts",
+        "convex/lib/awards/americano.ts",
+        "convex/lib/awards/double.ts",
+        "convex/lib/awards/fixedPairs.ts",
+        "convex/lib/awards/general.ts",
+        "convex/lib/awards/index.ts",
+        "convex/lib/memberMerge.ts",
+        "convex/lib/roundGeneration.ts",
+        "convex/lib/scoredMatches.ts",
+        "convex/lib/seriesStats.ts",
+        "convex/lib/standings.ts",
+        "convex/lib/tournamentStandings.ts",
+        "convex/matches.ts",
+        "convex/participants.ts",
+        "convex/ratings.ts",
+        "convex/rounds.ts",
+        "convex/seriesStats.test.ts",
+        "convex/teams.ts",
+        "convex/tournaments.ts"
+      ],
+      "rules": {
+        "max-depth": "off"
+      }
+    }
+  ]
+}
