@@ -191,6 +191,7 @@ function Board<T extends { name: string; rank: number }>({
 const RECORD_UNITS: Record<Stats["records"][number]["id"], string> = {
   biggestWin: "pt margin",
   highestScore: "pts",
+  highestGroupScore: "group pts",
   mostWinsInEvent: "wins",
   longestStreak: "wins in a row",
 };

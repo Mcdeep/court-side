@@ -25,6 +25,7 @@ const statsValidator = v.object({
       id: v.union(
         v.literal("biggestWin"),
         v.literal("highestScore"),
+        v.literal("highestGroupScore"),
         v.literal("mostWinsInEvent"),
         v.literal("longestStreak"),
       ),
@@ -160,6 +161,7 @@ async function normalise(
   const matches = (await loadScoredMatches(ctx, tournament)).map((m) => ({
     roundNumber: m.roundNumber,
     court: m.court,
+    stage: m.stage,
     teamA: toKeys(m.pairA),
     teamB: toKeys(m.pairB),
     scoreA: m.scoreA,
@@ -180,5 +182,10 @@ async function normalise(
     attendees: [...new Set(matches.flatMap((m) => [...m.teamA, ...m.teamB]))],
     matches,
     placements,
+    // A side can score at most pointsToWin per match under first-to and
+    // shared-total scoring; time-based matches have no fixed cap.
+    ...(tournament.pointsToWin && tournament.scoringMode !== "time_based"
+      ? { maxPointsPerMatch: tournament.pointsToWin }
+      : {}),
   };
 }

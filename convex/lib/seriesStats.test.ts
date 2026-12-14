@@ -14,6 +14,7 @@ function t(
   const matches: SeriesMatch[] = games.map(([teamA, teamB, scoreA, scoreB], i) => ({
     roundNumber: i + 1,
     court: 1,
+    stage: "group",
     teamA,
     teamB,
     scoreA,
@@ -210,6 +211,41 @@ describe("computeSeriesStats", () => {
     const record = stats([t("T1", 1, games)]).records.find((r) => r.id === "highestScore");
     expect(record?.value).toBe(10);
     expect(record?.holders).toHaveLength(12);
+  });
+
+  test("group-stage score excludes finals and shows the night's maximum", () => {
+    const week = t("T1", 1, [
+      [["a", "b"], ["c", "d"], 10, 10],
+      [["a", "b"], ["c", "d"], 10, 10],
+    ]);
+    week.maxPointsPerMatch = 20;
+    week.matches.push({
+      roundNumber: 3,
+      court: 1,
+      stage: "final",
+      teamA: ["a", "b"],
+      teamB: ["c", "d"],
+      scoreA: 15,
+      scoreB: 5,
+    });
+    const records = stats([week]).records;
+    expect(records.find((r) => r.id === "highestScore")?.value).toBe(35);
+    expect(records.find((r) => r.id === "highestGroupScore")).toEqual({
+      id: "highestGroupScore",
+      title: "Highest group-stage score",
+      value: 20,
+      holders: [
+        { names: ["A"], detail: "of 40 · T1" },
+        { names: ["B"], detail: "of 40 · T1" },
+        { names: ["C"], detail: "of 40 · T1" },
+        { names: ["D"], detail: "of 40 · T1" },
+      ],
+    });
+  });
+
+  test("group-stage record is left out when no tournament has finals", () => {
+    const records = stats([t("T1", 1, [[["a", "b"], ["c", "d"], 10, 5]])]).records;
+    expect(records.map((r) => r.id)).not.toContain("highestGroupScore");
   });
 
   test("empty input yields empty stats", () => {

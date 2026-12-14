@@ -5,6 +5,8 @@
 export type SeriesMatch = {
   roundNumber: number;
   court: number;
+  // Double Americano finals are "final"; everything else is "group".
+  stage: "group" | "final";
   // Player keys on each side.
   teamA: string[];
   teamB: string[];
@@ -22,12 +24,20 @@ export type SeriesTournament = {
   // Overall finishing positions; null when there is no reliable overall
   // result (e.g. Double Americano finals incomplete).
   placements: { playerKeys: string[]; rank: number }[] | null;
+  // Most points one side can score in a match (the shared pool or first-to
+  // target); unset when there is no fixed maximum (time-based scoring).
+  maxPointsPerMatch?: number;
 };
 
 // Competition ranking: tied rows share a rank (1, 2, 2, 4).
 export type PlayerRow = { name: string; rank: number };
 
-export type RecordId = "biggestWin" | "highestScore" | "mostWinsInEvent" | "longestStreak";
+export type RecordId =
+  | "biggestWin"
+  | "highestScore"
+  | "highestGroupScore"
+  | "mostWinsInEvent"
+  | "longestStreak";
 
 export type SeriesRecord = {
   id: RecordId;
@@ -139,6 +149,7 @@ export function computeSeriesStats(
         "Highest score in a tournament",
         (s) => s.scored,
       ),
+      highestGroupScore(ordered, nameOf),
       perEventRecord(
         ordered,
         nameOf,
@@ -214,32 +225,65 @@ function biggestWin(
   return result && { id: "biggestWin", title: "Biggest win", ...result };
 }
 
+type EventTotals = { scored: number; wins: number; matches: number };
+
 function perEventRecord(
   ordered: SeriesTournament[],
   nameOf: (key: string) => string,
   id: RecordId,
   title: string,
-  pick: (s: { scored: number; wins: number }) => number,
+  pick: (s: EventTotals) => number,
+  opts: {
+    includeMatch?: (match: SeriesMatch) => boolean;
+    detail?: (tournament: SeriesTournament, s: EventTotals) => string;
+  } = {},
 ): SeriesRecord | null {
+  const includeMatch = opts.includeMatch ?? (() => true);
+  const detail = opts.detail ?? ((tournament) => tournament.name);
   const candidates = ordered.flatMap((tournament) => {
-    const totals = new Map<string, { scored: number; wins: number }>();
-    for (const match of tournament.matches)
+    const totals = new Map<string, EventTotals>();
+    for (const match of tournament.matches.filter(includeMatch))
       for (const [side, mine, theirs] of sides(match))
         for (const key of side) {
-          const entry = totals.get(key) ?? { scored: 0, wins: 0 };
+          const entry = totals.get(key) ?? { scored: 0, wins: 0, matches: 0 };
           entry.scored += mine;
           entry.wins += Number(mine > theirs);
+          entry.matches++;
           totals.set(key, entry);
         }
     return [...totals]
       .sort(([a], [b]) => nameOf(a).localeCompare(nameOf(b)))
-      .map(([key, s]) => ({ value: pick(s), item: { key, tournament } }));
+      .map(([key, s]) => ({ value: pick(s), item: { key, tournament, s } }));
   });
-  const result = holdersOf(candidates, ({ key, tournament }) => ({
+  const result = holdersOf(candidates, ({ key, tournament, s }) => ({
     names: [nameOf(key)],
-    detail: tournament.name,
+    detail: detail(tournament, s),
   }));
   return result && { id, title, ...result };
+}
+
+// Points from group matches only, in tournaments that have a finals stage
+// (otherwise it would just repeat highestScore). Shows the player's maximum
+// possible that night when the scoring has a fixed per-match cap.
+function highestGroupScore(
+  ordered: SeriesTournament[],
+  nameOf: (key: string) => string,
+): SeriesRecord | null {
+  const withFinals = ordered.filter((t) => t.matches.some((m) => m.stage === "final"));
+  return perEventRecord(
+    withFinals,
+    nameOf,
+    "highestGroupScore",
+    "Highest group-stage score",
+    (s) => s.scored,
+    {
+      includeMatch: (m) => m.stage === "group",
+      detail: (tournament, s) =>
+        tournament.maxPointsPerMatch
+          ? `of ${tournament.maxPointsPerMatch * s.matches} · ${tournament.name}`
+          : tournament.name,
+    },
+  );
 }
 
 // Consecutive match wins per player across the series, in tournament start

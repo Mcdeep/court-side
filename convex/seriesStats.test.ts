@@ -408,6 +408,23 @@ describe("seriesStats.get", () => {
       P2: [0, 1],
       P3: [0, 1],
     });
+    const records = result!.stats.records;
+    expect(records.find((r) => r.id === "highestScore")).toMatchObject({
+      value: 22,
+      holders: [
+        { names: ["P0"], detail: "DA" },
+        { names: ["P1"], detail: "DA" },
+      ],
+    });
+    expect(records.find((r) => r.id === "highestGroupScore")).toMatchObject({
+      value: 10,
+      holders: [
+        { names: ["P0"], detail: "DA" },
+        { names: ["P1"], detail: "DA" },
+        { names: ["P10"], detail: "DA" },
+        { names: ["P11"], detail: "DA" },
+      ],
+    });
   });
 
   test("double americano without decided finals awards no titles", async () => {
