@@ -517,11 +517,19 @@ test("a 21-point final accepts 11–10 as its normal total", async () => {
 });
 
 test("submit, resolve and PIN saves accept a deciding point", async () => {
-  const { t, organizer, participants, matchId } = await sharedFinal(20);
+  const { t, organizer, matchId } = await sharedFinal(20);
+  // Final line-ups depend on random group tie-breaks, so submit as
+  // whoever is actually playing this match.
+  const submittedBy = await t.run(async (ctx) => {
+    const match = await ctx.db.get(matchId);
+    const pair = match && (await ctx.db.get(match.pairAId));
+    if (!pair) throw new Error("Final match has no pair");
+    return pair.participantAId;
+  });
   const args = { matchId, scoreA: 11, scoreB: 10 };
-  expect(
-    await organizer.mutation(api.scores.submit, { ...args, submittedBy: participants[0] }),
-  ).toEqual({ status: "pending" });
+  expect(await organizer.mutation(api.scores.submit, { ...args, submittedBy })).toEqual({
+    status: "pending",
+  });
   await organizer.mutation(api.scores.resolve, args);
   await t.mutation(api.scores.saveResult, { ...args, pin: "1234" });
 });
