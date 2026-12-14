@@ -1,53 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "#/../convex/_generated/api";
+import { fitSize, useFitText } from "./hooks";
 
 export type Award = FunctionReturnType<typeof api.awards.forTournament>[number];
 
 const ROTATE_MS = 8000;
 const CARD = "rounded-[28px] bg-white/[0.04] ring-1 ring-white/10";
-const MIN_FIT = 0.4;
 
-// Shrinks the featured card's text (via the --fit CSS variable) until it fits
-// inside the card, so long team names never spill outside it.
-function useFitText(key: string) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const content = contentRef.current;
-    if (!box || !content) return;
-    const fit = () => {
-      const style = getComputedStyle(box);
-      const availH =
-        box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      const availW =
-        box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const overflows = () => content.scrollHeight > availH || content.scrollWidth > availW;
-      let scale = 1;
-      content.style.setProperty("--fit", "1");
-      while (scale > MIN_FIT && overflows()) {
-        scale = Math.max(MIN_FIT, scale - 0.05);
-        content.style.setProperty("--fit", String(scale));
-      }
-    };
-    fit();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [key]);
-
-  return { boxRef, contentRef };
-}
-
-const fitSize = (px: number) => ({ fontSize: `calc(${px}px * var(--fit, 1))` });
-
+// Long team names shrink to fit rather than spilling outside the card.
 function FeaturedAwardCard({ award }: { award: Award }) {
-  const { boxRef, contentRef } = useFitText(
-    `${award.id}|${award.winners.join("|")}|${award.detail}`,
-  );
+  const { boxRef, contentRef } = useFitText([award.id, award.winners.join("|"), award.detail]);
   return (
     <div
       ref={boxRef}
